@@ -26,13 +26,46 @@ export const formatSize = (bytes) => {
   return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 };
 
-// The package files a catalog entry downloads from a release: a single skill
-// is its own package; a bundle is the packages of the skills it previews.
+// A partial closure must never advertise an entry as downloadable. Both the
+// market and operator view use this dependency-first, fail-closed projection.
 export const packagesFor = (release, entry) => {
   if (!release || !entry) return [];
   const ids = entry.kind === "bundle" ? (entry.previewSkillIds || []) : [entry.entryId];
-  return (release.files || []).filter((file) => file.kind === "package" && ids.includes(file.skillId));
+  if (!ids.length) return [];
+  const packages = new Map();
+  for (const file of release.files || []) {
+    if (file.kind !== "package") continue;
+    if (!file.skillId || packages.has(file.skillId)) return [];
+    packages.set(file.skillId, file);
+  }
+  const visiting = new Set();
+  const visited = new Set();
+  const result = [];
+  const visit = (id) => {
+    if (visited.has(id)) return true;
+    const file = packages.get(id);
+    if (!file || visiting.has(id)) return false;
+    visiting.add(id);
+    for (const dependency of file.requires || []) {
+      if (!visit(dependency)) return false;
+    }
+    visiting.delete(id);
+    visited.add(id);
+    result.push(file);
+    return true;
+  };
+  return ids.every(visit) ? result : [];
 };
+
+// Only fixed, actually present same-release documents get download links.
+export const releaseDocuments = (release) => [
+  ["Install.md", "guide", "安装指南"],
+  ["USER-SKILLS.md", "guide", "技能清单"],
+  ["release-manifest.json", "manifest", "发行清单"],
+].flatMap(([name, kind, label]) => {
+  const file = release?.files?.find((item) => item.name === name && item.kind === kind);
+  return file ? [{ ...file, label }] : [];
+});
 
 // Fields required before a record can be listed in the skill market.
 export const listingMissing = (draft) => [

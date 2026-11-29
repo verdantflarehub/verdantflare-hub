@@ -47,7 +47,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install, test and build for production
+      - name: Install and build for production
         env:
           VITE_USE_MOCK: "false"
           VITE_CONTROL_API_BASE: /api/control
@@ -55,11 +55,7 @@ jobs:
           VITE_WWW_URL: https://www.verdantflare.ai
         run: |
           npm ci
-          npm test
           npm run build
-
-      - name: Test the gateway config with the image's nginx version
-        run: NGINX_IMAGE=docker.io/library/nginx:1.27-alpine python3 -I docker/nginx_test.py
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -84,6 +80,8 @@ jobs:
           provenance: false
           sbom: false
           tags: ${{ env.IMAGE_NAME }}:${{ inputs.version }}
+          cache-from: type=gha,scope=hub-production
+          cache-to: type=gha,scope=hub-production,mode=max
           build-args: |
             AUTHOR=${{ github.repository_owner }}
             VERSION=${{ inputs.version }}

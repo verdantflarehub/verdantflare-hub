@@ -1,6 +1,6 @@
 {
   "name": "verdantflare-hub",
-  "version": "1.7.17",
+  "version": "1.7.29",
   "private": true,
   "type": "module",
   "scripts": {

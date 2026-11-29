@@ -160,7 +160,12 @@ const create = async () => {
 </template>
 
 <style scoped>
-.skill-table .table-head, .skill-table .table-row { grid-template-columns: 1.35fr .75fr .85fr .8fr .55fr 22px; }
+.skill-table { overflow-x: auto; }
+.skill-table .table-head, .skill-table .table-row { min-width: 920px; grid-template-columns: minmax(180px, 1.35fr) minmax(110px, .75fr) minmax(180px, .85fr) minmax(130px, .8fr) minmax(75px, .55fr) 65px; }
+.skill-table .table-head > :last-child { white-space: nowrap; }
+.skill-table .table-row > .table-state { display: block; position: relative; min-width: 0; padding-left: 12px; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.skill-table .table-row > .table-state::before { position: absolute; top: .55em; left: 0; }
+.skill-table .table-app-cell > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .skill-table b { color: var(--paper); font-size: 9px; }
 .skill-table small { display: block; }
 .skill-table .table-row > span:nth-child(2) { display: flex; flex-direction: column; gap: 4px; }

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { controlApi } from "../api/control";
 import CatalogCard from "../components/CatalogCard.vue";
 import { navigate } from "../router";
+import { packagesFor, releaseDocuments } from "../utils/skillOps";
 
 const props = defineProps({ path: { type: String, required: true } });
 const items = ref([]);
@@ -23,23 +24,10 @@ const filtered = computed(() => {
 });
 const release = ref(null);
 const releaseNote = ref("");
-const packages = computed(() => new Map((release.value?.files || []).filter((f) => f.kind === "package").map((f) => [f.skillId, f])));
-const guides = computed(() => (release.value?.files || []).filter((f) => f.kind === "guide"));
+const documents = computed(() => releaseDocuments(release.value));
 const fileUrl = (name) => controlApi.skillReleaseFileUrl(release.value.releaseId, name);
 const sizeLabel = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-// The skill itself plus every package it requires, in dependency-first order.
-const closure = (ids) => {
-  const result = [];
-  const visit = (id) => {
-    const file = packages.value.get(id);
-    if (!file || result.includes(file)) return;
-    (file.requires || []).forEach(visit);
-    result.push(file);
-  };
-  ids.forEach(visit);
-  return result;
-};
-const downloadsFor = (item) => item ? closure(item.kind === "bundle" ? (item.previewSkillIds || []) : [item.entryId]) : [];
+const downloadsFor = (item) => packagesFor(release.value, item);
 const statusFor = (item) => downloadsFor(item).length ? "可下载" : "尚不可下载";
 const loadRelease = async () => {
   try {
@@ -81,7 +69,7 @@ onMounted(load);
         <span v-if="release.authentication === 'unsigned'" class="skill-badge">工程候选 · 未签名</span>
         <p>先读安装指南，再下载所需技能包；每个技能会连同它依赖的技能一起列出。</p>
       </div>
-      <div class="skill-release-links"><a v-for="file in guides" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.name === "Install.md" ? "安装指南" : "技能清单" }}</a></div>
+      <div class="skill-release-links"><a v-for="file in documents" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.label }}</a></div>
     </section>
     <p v-else-if="releaseNote && !loading" class="skill-release-note">{{ releaseNote }}</p>
     <div v-if="loading" class="skills-feedback" role="status">正在读取技能目录…</div>
@@ -97,8 +85,8 @@ onMounted(load);
         <div v-if="downloadsFor(selected).length" class="skill-downloads">
           <h3>下载技能包</h3>
           <p>需全部下载：{{ downloadsFor(selected).length > 1 ? "包含所需依赖，" : "" }}按安装指南放入桌面智能体的技能目录。</p>
-          <ul><li v-for="file in downloadsFor(selected)" :key="file.name"><a :href="fileUrl(file.name)" :download="file.name">{{ file.name }}</a><small>{{ sizeLabel(file.size) }} · SHA-256 {{ file.sha256.slice(0, 12) }}…</small></li></ul>
-          <a class="button secondary" :href="fileUrl('Install.md')" download="Install.md">安装指南</a>
+          <ul><li v-for="file in downloadsFor(selected)" :key="file.name"><a :href="fileUrl(file.name)" :download="file.name">{{ file.name }}</a><small class="skill-file-digest">{{ sizeLabel(file.size) }} · SHA-256 {{ file.sha256 }}</small></li></ul>
+          <div class="skill-release-links"><a v-for="file in documents" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.label }}</a></div>
         </div>
         <div v-else class="skill-notice">{{ releaseNote || "当前版本没有包含这个条目的技能包。" }}</div>
       </article>
@@ -130,7 +118,7 @@ onMounted(load);
 .skills-feedback { min-height: 150px; padding: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); text-align: center; }
 .skills-feedback p { margin: 0; }
 .skill-back { margin-bottom: 18px; padding: 0; border: 0; background: transparent; color: var(--green); cursor: pointer; }
-.skill-detail { max-width: 900px; padding: clamp(22px, 4vw, 42px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface, #111b15); }
+.skill-detail { max-width: 900px; padding: clamp(22px, 4vw, 42px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .skill-kicker { color: var(--green); font-size: 12px; }
 .skill-detail h2 { margin: 12px 0; font-size: clamp(26px, 4vw, 38px); }
 .skill-detail p { color: var(--muted-strong); white-space: pre-wrap; line-height: 1.8; }
@@ -139,7 +127,7 @@ onMounted(load);
 .skill-detail dl > div { min-width: 150px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .skill-detail dt { color: var(--muted); font-size: 11px; }
 .skill-detail dd { margin: 5px 0 0; overflow-wrap: anywhere; }
-.skill-release { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #111b15); }
+.skill-release { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .skill-release p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
 .skill-release-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .skill-badge { margin-left: 8px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted-strong); font-size: 11px; }
@@ -148,5 +136,6 @@ onMounted(load);
 .skill-downloads ul { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 8px; }
 .skill-downloads li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .skill-downloads li a { color: var(--green); overflow-wrap: anywhere; }.skill-downloads li small { color: var(--muted); font-size: 11px; }
+.skill-file-digest { min-width: 0; max-width: 100%; overflow-wrap: anywhere; user-select: text; }
 .skill-notice { padding: 15px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; }
 </style>

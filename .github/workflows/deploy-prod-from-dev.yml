@@ -17,8 +17,13 @@ on:
         type: string
 
       source_commit:
-        description: Optional reviewed source SHA already in this dev history
-        required: false
+        description: Exact reviewed source SHA already in dev history
+        required: true
+        type: string
+
+      expected_base_commit:
+        description: Verified source SHA of the current production baseline
+        required: true
         type: string
 
 permissions:
@@ -52,10 +57,17 @@ jobs:
         id: source
         env:
           SOURCE_COMMIT: ${{ inputs.source_commit }}
+          BASE_COMMIT: ${{ inputs.expected_base_commit }}
         run: |
           set -eu
           source="${SOURCE_COMMIT:-$GITHUB_SHA}"
           printf '%s' "$source" | grep -Eqx '[a-f0-9]{40}'
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            test "$GITHUB_REF" = refs/heads/dev
+            test -n "$SOURCE_COMMIT"
+            printf '%s' "$BASE_COMMIT" | grep -Eqx '[a-f0-9]{40}'
+            git merge-base --is-ancestor "$BASE_COMMIT" "$source"
+          fi
           git merge-base --is-ancestor "$source" "$GITHUB_SHA"
           git checkout --detach "$source"
           echo "sha=$source" >> "$GITHUB_OUTPUT"

@@ -8,6 +8,24 @@ on:
     branches:
       - release
   workflow_dispatch:
+    inputs:
+      version:
+        description: Fresh image tag for the reviewed candidate
+        required: true
+        type: string
+      source_commit:
+        description: Exact reviewed source SHA in dev history
+        required: true
+        type: string
+      expected_base_commit:
+        description: Verified current production source SHA
+        required: true
+        type: string
+      validation_bundle:
+        description: Ship built frontend and gateway config for controlled dev verification
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -15,7 +33,7 @@ permissions:
 
 env:
   IMAGE_NAME: ghcr.io/verdantflarehub/verdantflare-hub
-  VERSION: ${{ github.ref == 'refs/heads/dev' && 'hub-v1.7.17-dev.1' || 'hub-v1.7.17' }}
+  VERSION: ${{ inputs.version || (github.ref == 'refs/heads/dev' && 'hub-v1.7.17-dev.1' || 'hub-v1.7.17') }}
 
 concurrency:
   group: verdantflare-hub-release
@@ -29,6 +47,25 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select reviewed source
+        id: source
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          BASE_COMMIT: ${{ inputs.expected_base_commit }}
+        run: |
+          set -eu
+          source="${SOURCE_COMMIT:-$GITHUB_SHA}"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            test "$GITHUB_REF" = refs/heads/dev
+            printf '%s' "$SOURCE_COMMIT" | grep -Eqx '[a-f0-9]{40}'
+            printf '%s' "$BASE_COMMIT" | grep -Eqx '[a-f0-9]{40}'
+            git merge-base --is-ancestor "$BASE_COMMIT" "$source"
+          fi
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          git checkout --detach "$source"
+          echo "sha=$source" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -43,9 +80,26 @@ jobs:
         env:
           VITE_USE_MOCK: "false"
           VITE_CONTROL_API_BASE: /api/control
-          VITE_LOGIN_URL: ${{ github.ref == 'refs/heads/dev' && 'https://login.dev.verdantflarehub.com/sign-in' || 'https://login.verdantflare.ai/sign-in' }}
-          VITE_WWW_URL: ${{ github.ref == 'refs/heads/dev' && 'https://www.dev.verdantflarehub.com' || 'https://www.verdantflare.ai' }}
+          VITE_LOGIN_URL: ${{ github.ref == 'refs/heads/dev' && inputs.source_commit == '' && 'https://login.dev.verdantflarehub.com/sign-in' || 'https://login.verdantflare.ai/sign-in' }}
+          VITE_WWW_URL: ${{ github.ref == 'refs/heads/dev' && inputs.source_commit == '' && 'https://www.dev.verdantflarehub.com' || 'https://www.verdantflare.ai' }}
         run: npm run build
+
+      - name: Package source-bound frontend validation artifact
+        if: inputs.validation_bundle == true
+        run: |
+          set -eu
+          mkdir -p asset-frontend-validation
+          cp -r dist asset-frontend-validation/dist
+          cp docker/nginx.conf asset-frontend-validation/nginx.conf
+          printf '%s\n' '${{ steps.source.outputs.sha }}' > asset-frontend-validation/source-commit.txt
+          (cd asset-frontend-validation && find dist -type f -print0 | sort -z | xargs -0 sha256sum) > asset-frontend-validation/files.sha256
+      - name: Ship built frontend verification artifact
+        if: inputs.validation_bundle == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-frontend-validation
+          path: asset-frontend-validation/
+          retention-days: 7
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -56,6 +110,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate fresh Hub tag
+        run: printf '%s' "$VERSION" | grep -Eqx 'hub-v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?'
 
       - name: Refuse an existing image tag
         run: '! docker buildx imagetools inspect "${{ env.IMAGE_NAME }}:${{ env.VERSION }}" >/dev/null 2>&1'
@@ -70,6 +127,7 @@ jobs:
           provenance: false
           sbom: false
           tags: ${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+          labels: org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
           build-args: |
             AUTHOR=${{ github.repository_owner }}
             VERSION=${{ env.VERSION }}

@@ -30,7 +30,7 @@ const fields = [
 ];
 const options = {
  category: [["image", "图片"], ["video", "视频"], ["outfit", "服装"], ["pose", "姿势"], ["motion_transfer", "动作迁移"]],
- subject: [["beauty", "女性"], ["handsome", "男性"], ["animal", "动物"], ["white_model", "白模"], ["skill_oss", "开源技能"], ["director_craft", "导演技巧"], ["workflow_guide", "工作流"], ["industry_model", "行业模型"]],
+ subject: [["beauty", "女性"], ["handsome", "男性"], ["animal", "动物"]],
  kind: [["", "请选择"], ["vf_original", "VF 自制"], ["licensed_reference", "授权素材"]],
  audience: [["vf_org", "VF 组织"], ["hub_members", "已登录 Hub 成员"]],
  origin: [["not_provided", "不提供提示词"], ["original", "原创提示词"], ["extracted", "提取提示词"]],

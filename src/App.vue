@@ -67,6 +67,8 @@ const route = computed(() => {
     path.startsWith("/prompts/images/") ||
     path === "/prompts/videos" ||
     path.startsWith("/prompts/videos/") ||
+    path === "/prompts/knowledge" ||
+    path.startsWith("/prompts/knowledge/") ||
     path === "/resources" ||
     path.startsWith("/resources/")
   ) {

@@ -31,14 +31,31 @@ const subjectLabels = {
   handsome: "帅哥",
   animal: "动物",
   white_model: "白模视频",
+  skill_oss: "开源/Skill",
+  director_craft: "导演/制作",
+  workflow_guide: "工作流/教程",
+  industry_model: "行业/模型",
 };
 
-const mediaType = computed(() => (props.path.startsWith("/prompts/videos") ? "video" : "image"));
-const listBasePath = computed(() => (mediaType.value === "video" ? "/prompts/videos" : "/prompts/images"));
-const mediaLabel = computed(() => (mediaType.value === "video" ? "视频" : "图片"));
+const mediaType = computed(() => {
+  if (props.path.startsWith("/prompts/videos")) return "video";
+  if (props.path.startsWith("/prompts/knowledge")) return "knowledge";
+  return "image";
+});
+const isKnowledge = computed(() => mediaType.value === "knowledge");
+const listBasePath = computed(() => {
+  if (mediaType.value === "video") return "/prompts/videos";
+  if (mediaType.value === "knowledge") return "/prompts/knowledge";
+  return "/prompts/images";
+});
+const mediaLabel = computed(() => {
+  if (mediaType.value === "video") return "视频";
+  if (mediaType.value === "knowledge") return "知识库";
+  return "图片";
+});
 
 const selectedId = computed(() => {
-  for (const prefix of ["/prompts/images/", "/prompts/videos/", "/resources/"]) {
+  for (const prefix of ["/prompts/images/", "/prompts/videos/", "/prompts/knowledge/", "/resources/"]) {
     if (props.path.startsWith(prefix)) {
       try {
         return decodeURIComponent(props.path.slice(prefix.length)).split("/")[0] || "";
@@ -53,14 +70,16 @@ const selectedId = computed(() => {
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   return items.value.filter((item) => {
-    const subj = item.subjectCategory || "beauty";
+    const subj = item.subjectCategory || (isKnowledge.value ? "skill_oss" : "beauty");
     const isMulti = Number(item.itemCount || 1) > 1;
     const isUnverified = item.verificationStatus === "unverified";
     if (subjectFilter.value !== "all" && subj !== subjectFilter.value) return false;
-    if (layoutFilter.value === "single" && isMulti) return false;
-    if (layoutFilter.value === "multi" && !isMulti) return false;
-    if (verifyFilter.value === "verified" && isUnverified) return false;
-    if (verifyFilter.value === "unverified" && !isUnverified) return false;
+    if (!isKnowledge.value) {
+      if (layoutFilter.value === "single" && isMulti) return false;
+      if (layoutFilter.value === "multi" && !isMulti) return false;
+      if (verifyFilter.value === "verified" && isUnverified) return false;
+      if (verifyFilter.value === "unverified" && !isUnverified) return false;
+    }
     if (
       q &&
       ![item.title, item.prompt, item.sourceAuthor, item.modelName, item.resourceId, subjectLabels[subj]].some((v) =>
@@ -408,20 +427,28 @@ onBeforeUnmount(() => {
                 <select
                   class="tag-chip green subj-select"
                   aria-label="切换作品分类"
-                  :value="detail.subjectCategory || 'beauty'"
+                  :value="detail.subjectCategory || (isKnowledge ? 'skill_oss' : 'beauty')"
                   :disabled="savingMeta"
                   @change="changeSubjectCategory"
                 >
-                  <option value="beauty">美女</option>
-                  <option value="handsome">帅哥</option>
-                  <option value="animal">动物</option>
-                  <option value="white_model">白模视频</option>
+                  <template v-if="isKnowledge || detail.mediaType === 'knowledge'">
+                    <option value="skill_oss">开源/Skill</option>
+                    <option value="director_craft">导演/制作</option>
+                    <option value="workflow_guide">工作流/教程</option>
+                    <option value="industry_model">行业/模型</option>
+                  </template>
+                  <template v-else>
+                    <option value="beauty">美女</option>
+                    <option value="handsome">帅哥</option>
+                    <option value="animal">动物</option>
+                    <option value="white_model">白模视频</option>
+                  </template>
                 </select>
-                <span class="tag-chip" :class="detail.verificationStatus === 'unverified' ? 'amber' : 'green'">
+                <span v-if="detail.mediaType !== 'knowledge'" class="tag-chip" :class="detail.verificationStatus === 'unverified' ? 'amber' : 'green'">
                   {{ detail.verificationStatus === "unverified" ? "未验证" : "已验证" }}
                 </span>
                 <span class="tag-chip" :class="hasMulti ? 'blue' : ''">
-                  {{ detail.mediaType === "video" ? "视频参考" : (hasMulti ? `多图 · ${detailItems.length} 张` : "单图") }}
+                  {{ detail.mediaType === "knowledge" ? "知识条目" : (detail.mediaType === "video" ? "视频参考" : (hasMulti ? `多图 · ${detailItems.length} 张` : "单图")) }}
                 </span>
                 <h2>{{ detail.title }}</h2>
                 <button class="g-btn small" type="button" :disabled="savingMeta" @click="editTitle">改标题</button>
@@ -436,7 +463,19 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
-            <div class="stage-canvas">
+            <div v-if="detail.mediaType === 'knowledge'" class="knowledge-reader">
+              <a
+                v-if="detail.imageUrl && detail.imageSha256"
+                :href="detail.imageUrl"
+                target="_blank"
+                rel="noreferrer"
+                class="knowledge-cover-link"
+              >
+                <img class="knowledge-cover-img" :src="withImgParams(detail.imageUrl, detail.imageSha256, 960)" :alt="detail.title" />
+              </a>
+              <pre class="knowledge-body-text">{{ detail.prompt }}</pre>
+            </div>
+            <div v-else class="stage-canvas">
               <button v-if="hasMulti" class="stage-nav-btn prev" type="button" aria-label="上一张" @click="stepItem(-1)">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
               </button>
@@ -578,27 +617,95 @@ onBeforeUnmount(() => {
       <template v-else>
         <div class="filter-bar">
           <div class="filter-left">
-            <input v-model="search" class="search-input" type="search" aria-label="搜索作品" placeholder="搜索标题、提示词或作者…" />
+            <input v-model="search" class="search-input" type="search" :aria-label="isKnowledge ? '搜索知识库' : '搜索作品'" :placeholder="isKnowledge ? '搜索标题、正文、外链或作者…' : '搜索标题、提示词或作者…'" />
             <button type="button" class="pill" :class="{ active: subjectFilter === 'all' }" @click="subjectFilter = 'all'">全部</button>
-            <button type="button" class="pill" :class="{ active: subjectFilter === 'beauty' }" @click="subjectFilter = 'beauty'">美女</button>
-            <button type="button" class="pill" :class="{ active: subjectFilter === 'handsome' }" @click="subjectFilter = 'handsome'">帅哥</button>
-            <button type="button" class="pill" :class="{ active: subjectFilter === 'animal' }" @click="subjectFilter = 'animal'">动物</button>
-            <button type="button" class="pill" :class="{ active: subjectFilter === 'white_model' }" @click="subjectFilter = 'white_model'">白模视频</button>
-            <span class="filter-sep" />
-            <button type="button" class="pill" :class="{ active: layoutFilter === 'all' }" @click="layoutFilter = 'all'">全部形态</button>
-            <button type="button" class="pill" :class="{ active: layoutFilter === 'single' }" @click="layoutFilter = 'single'">单图</button>
-            <button type="button" class="pill" :class="{ active: layoutFilter === 'multi' }" @click="layoutFilter = 'multi'">多图</button>
-            <span class="filter-sep" />
-            <button type="button" class="pill" :class="{ active: verifyFilter === 'all' }" @click="verifyFilter = 'all'">全部状态</button>
-            <button type="button" class="pill" :class="{ active: verifyFilter === 'verified' }" @click="verifyFilter = 'verified'">已验证</button>
-            <button type="button" class="pill" :class="{ active: verifyFilter === 'unverified' }" @click="verifyFilter = 'unverified'">未验证</button>
+            <template v-if="isKnowledge">
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'skill_oss' }" @click="subjectFilter = 'skill_oss'">开源/Skill</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'director_craft' }" @click="subjectFilter = 'director_craft'">导演/制作</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'workflow_guide' }" @click="subjectFilter = 'workflow_guide'">工作流/教程</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'industry_model' }" @click="subjectFilter = 'industry_model'">行业/模型</button>
+            </template>
+            <template v-else>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'beauty' }" @click="subjectFilter = 'beauty'">美女</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'handsome' }" @click="subjectFilter = 'handsome'">帅哥</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'animal' }" @click="subjectFilter = 'animal'">动物</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'white_model' }" @click="subjectFilter = 'white_model'">白模视频</button>
+              <span class="filter-sep" />
+              <button type="button" class="pill" :class="{ active: layoutFilter === 'all' }" @click="layoutFilter = 'all'">全部形态</button>
+              <button type="button" class="pill" :class="{ active: layoutFilter === 'single' }" @click="layoutFilter = 'single'">单图</button>
+              <button type="button" class="pill" :class="{ active: layoutFilter === 'multi' }" @click="layoutFilter = 'multi'">多图</button>
+              <span class="filter-sep" />
+              <button type="button" class="pill" :class="{ active: verifyFilter === 'all' }" @click="verifyFilter = 'all'">全部状态</button>
+              <button type="button" class="pill" :class="{ active: verifyFilter === 'verified' }" @click="verifyFilter = 'verified'">已验证</button>
+              <button type="button" class="pill" :class="{ active: verifyFilter === 'unverified' }" @click="verifyFilter = 'unverified'">未验证</button>
+            </template>
           </div>
         </div>
 
         <div v-if="!items.length" class="g-feedback">
-          暂无已沉淀的{{ mediaLabel }}作品。通过个人助理生成并确认发布后，这里会以瀑布流自动展示。
+          {{ isKnowledge ? "暂无已收录的知识库条目。向个人助理发送 GitHub 推荐、Skill 介绍、工作流或行业文章链接，系统会自动识别并沉淀到这里。" : `暂无已沉淀的${mediaLabel}作品。通过个人助理生成并确认发布后，这里会以瀑布流自动展示。` }}
         </div>
-        <div v-else-if="!filtered.length" class="g-feedback">没有匹配的作品，请调整筛选条件。</div>
+        <div v-else-if="!filtered.length" class="g-feedback">没有匹配的内容，请调整筛选条件。</div>
+        <div v-else-if="isKnowledge" class="k-grid">
+          <article
+            v-for="item in filtered"
+            :key="item.resourceId"
+            class="k-card"
+            @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
+          >
+            <div v-if="item.imageUrl && item.imageSha256" class="k-card-cover">
+              <img :src="withImgParams(item.imageUrl, item.imageSha256, 640)" :alt="item.title" loading="lazy" decoding="async" />
+            </div>
+            <div class="k-card-body">
+              <div class="k-card-meta">
+                <span class="tag-chip green">{{ subjectLabels[item.subjectCategory] || "开源/Skill" }}</span>
+                <span class="k-card-author">{{ item.sourceAuthor || "知识摘录" }}</span>
+              </div>
+              <h3 class="k-card-title">{{ item.title }}</h3>
+              <p class="k-card-summary">{{ item.analysisSummary || (item.prompt || "").slice(0, 160) }}</p>
+              <div class="k-card-footer">
+                <a
+                  v-if="item.sourceUrl"
+                  class="k-source-link"
+                  :href="item.sourceUrl"
+                  target="_blank"
+                  rel="noreferrer"
+                  @click.stop
+                >
+                  查看原帖 ↗
+                </a>
+                <span v-else class="k-source-muted">{{ item.modelName || "知识沉淀" }}</span>
+                <div class="m-more-wrap" @click.stop>
+                  <button
+                    type="button"
+                    class="k-more-btn"
+                    aria-label="更多操作"
+                    :aria-expanded="openMenuId === item.resourceId"
+                    :disabled="deletingCardId === item.resourceId"
+                    @click.stop="toggleCardMenu(item.resourceId)"
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                      <circle cx="5" cy="12" r="2" />
+                      <circle cx="12" cy="12" r="2" />
+                      <circle cx="19" cy="12" r="2" />
+                    </svg>
+                  </button>
+                  <div v-if="openMenuId === item.resourceId" class="m-card-menu" role="menu">
+                    <button
+                      type="button"
+                      class="m-menu-item danger"
+                      role="menuitem"
+                      :disabled="deletingCardId === item.resourceId"
+                      @click.stop="deleteCardFromList(item)"
+                    >
+                      {{ deletingCardId === item.resourceId ? "删除中…" : "删除" }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
         <div v-else class="masonry">
           <article
             v-for="item in filtered"
@@ -857,6 +964,26 @@ onBeforeUnmount(() => {
 .tag-chip.green { background: rgba(8, 126, 96, .12); color: var(--green); }
 .subj-select { border: 1px solid rgba(8, 126, 96, .28); cursor: pointer; outline: none; font: inherit; font-size: 11px; font-weight: 650; padding: 2px 8px; }
 .subj-select:hover:not(:disabled) { border-color: var(--green); }
+.k-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.k-card { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface, #fff); overflow: hidden; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.k-card:hover { transform: translateY(-2px); border-color: rgba(8, 126, 96, .42); box-shadow: 0 10px 24px rgba(15, 23, 42, .08); }
+.k-card-cover { width: 100%; height: 156px; overflow: hidden; background: var(--panel-raised); border-bottom: 1px solid var(--border); }
+.k-card-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.k-card-body { display: flex; flex-direction: column; gap: 10px; padding: 16px; flex: 1; }
+.k-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.k-card-author { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-card-title { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 650; color: var(--ink); }
+.k-card-summary { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
+.k-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.k-source-link { font-size: 12px; font-weight: 600; color: var(--green); text-decoration: none; }
+.k-source-link:hover { text-decoration: underline; }
+.k-source-muted { font-size: 12px; color: var(--muted); }
+.k-more-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.k-more-btn:hover { background: var(--panel-raised); color: var(--ink); }
+.knowledge-reader { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; max-height: 76vh; overflow-y: auto; }
+.knowledge-cover-link { display: block; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+.knowledge-cover-img { width: 100%; max-height: 360px; object-fit: contain; background: var(--panel-raised); display: block; }
+.knowledge-body-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 14px; line-height: 1.75; color: var(--ink); }
 .tag-chip.amber { background: rgba(217, 119, 6, .14); color: #b45309; }
 .tag-chip.blue { background: rgba(37, 99, 235, .12); color: var(--blue, #2563eb); }
 .tag-chip.violet { background: rgba(124, 58, 237, .12); color: var(--violet, #7c3aed); }

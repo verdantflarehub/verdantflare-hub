@@ -412,14 +412,13 @@ const loadUnfurlCards = async (item) => {
     unfurlCards.value = [];
     return;
   }
+  const selfUrl = String(item.sourceUrl || "").trim().replace(/\/+$/, "").toLowerCase();
   const seen = new Set();
   const urls = [];
   for (const u of extractExternalLinks(item.prompt || "")) {
-    if (!seen.has(u)) { seen.add(u); urls.push(u); }
-  }
-  if (item.sourceUrl && !seen.has(item.sourceUrl)) {
-    seen.add(item.sourceUrl);
-    urls.push(item.sourceUrl);
+    const norm = u.trim().replace(/\/+$/, "").toLowerCase();
+    if (selfUrl && norm === selfUrl) continue;
+    if (!seen.has(norm)) { seen.add(norm); urls.push(u); }
   }
   if (!urls.length) {
     unfurlCards.value = [];
@@ -785,47 +784,6 @@ onBeforeUnmount(() => {
               >
                 <img class="knowledge-cover-img" :src="withImgParams(detail.imageUrl, detail.imageSha256, 960)" :alt="detail.title" />
               </a>
-              <a
-                v-else-if="detailGithubRepo"
-                :href="detailGithubRepo.url"
-                target="_blank"
-                rel="noreferrer"
-                class="vf-share-card is-github"
-              >
-                <div class="vf-sc-main">
-                  <div class="vf-sc-left">
-                    <span class="vf-sc-badge">GITHUB · {{ subjectLabels[detail.subjectCategory] || "开源/Skill" }}</span>
-                    <div class="vf-sc-repo">
-                      <span class="vf-sc-owner">{{ detailGithubRepo.owner }} /</span>
-                      <strong class="vf-sc-name">{{ detailGithubRepo.repo }}</strong>
-                    </div>
-                    <p class="vf-sc-desc">{{ detail.analysisSummary || detail.title }}</p>
-                  </div>
-                  <div class="vf-sc-emblem" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor">
-                      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
-                    </svg>
-                  </div>
-                </div>
-                <div class="vf-sc-foot">
-                  <span>github.com/{{ detailGithubRepo.fullName }}<template v-if="detail.sourceAuthor"> · via {{ detail.sourceAuthor }}</template></span>
-                  <span class="vf-sc-brand">VerdantFlare 知识库 ↗</span>
-                </div>
-              </a>
-              <div v-else class="vf-share-card is-x">
-                <div class="vf-sc-main">
-                  <div class="vf-sc-left">
-                    <span class="vf-sc-badge">X 知识摘录 · {{ subjectLabels[detail.subjectCategory] || "工作流/教程" }}</span>
-                    <h3 class="vf-sc-xtitle">{{ detail.title }}</h3>
-                    <p class="vf-sc-desc">{{ detail.analysisSummary || (detail.prompt || "").slice(0, 140) }}</p>
-                  </div>
-                  <div class="vf-sc-emblem is-x" aria-hidden="true">𝕏</div>
-                </div>
-                <div class="vf-sc-foot">
-                  <span>{{ detail.sourceAuthor || "X 推文精选" }}</span>
-                  <span class="vf-sc-brand">VerdantFlare 知识库</span>
-                </div>
-              </div>
 
               <textarea
                 v-if="editingPrompt"

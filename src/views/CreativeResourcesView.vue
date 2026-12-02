@@ -264,6 +264,33 @@ const deleteCurrentItem = async () => {
   }
 };
 
+const openMenuId = ref("");
+const deletingCardId = ref("");
+
+const toggleCardMenu = (id) => {
+  openMenuId.value = openMenuId.value === id ? "" : id;
+};
+
+const closeCardMenu = () => {
+  openMenuId.value = "";
+};
+
+const deleteCardFromList = async (item) => {
+  openMenuId.value = "";
+  const label = item.title || item.resourceId;
+  if (!window.confirm(`确认删除「${label}」吗？删除后将从灵感资产列表中移除。`)) return;
+  deletingCardId.value = item.resourceId;
+  try {
+    await controlApi.withdrawCreativeResource(item.resourceId);
+    items.value = items.value.filter((x) => x.resourceId !== item.resourceId);
+    emit("toast", "作品已删除");
+  } catch (cause) {
+    emit("toast", cause instanceof Error ? cause.message : "删除失败");
+  } finally {
+    deletingCardId.value = "";
+  }
+};
+
 const withdraw = async (id) => {
   const msg = hasMulti.value
     ? `确认撤回整组作品（共 ${detailItems.value.length} 张图）吗？如只想删当前这一张，请点「删除当前图」。`
@@ -287,13 +314,18 @@ const formatDate = (iso) => {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString("zh-CN", { hour12: false });
 };
 
-watch(() => props.path, load);
+watch(() => props.path, () => {
+  openMenuId.value = "";
+  load();
+});
 onMounted(() => {
   load();
   window.addEventListener("keydown", onKeydown);
+  window.addEventListener("click", closeCardMenu);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("click", closeCardMenu);
 });
 </script>
 
@@ -551,7 +583,36 @@ onBeforeUnmount(() => {
                 <h3 class="m-title">{{ item.title }}</h3>
                 <div class="m-sub">
                   <span>{{ item.modelName || mediaLabel }}<template v-if="item.aspectRatio"> · {{ item.aspectRatio }}</template></span>
-                  <span>{{ item.sourceAuthor || "" }}</span>
+                  <div class="m-sub-right">
+                    <span class="m-author">{{ item.sourceAuthor || "" }}</span>
+                    <div class="m-more-wrap" @click.stop>
+                      <button
+                        type="button"
+                        class="m-more-btn"
+                        aria-label="更多操作"
+                        :aria-expanded="openMenuId === item.resourceId"
+                        :disabled="deletingCardId === item.resourceId"
+                        @click.stop="toggleCardMenu(item.resourceId)"
+                      >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                          <circle cx="5" cy="12" r="2" />
+                          <circle cx="12" cy="12" r="2" />
+                          <circle cx="19" cy="12" r="2" />
+                        </svg>
+                      </button>
+                      <div v-if="openMenuId === item.resourceId" class="m-card-menu" role="menu">
+                        <button
+                          type="button"
+                          class="m-menu-item danger"
+                          role="menuitem"
+                          :disabled="deletingCardId === item.resourceId"
+                          @click.stop="deleteCardFromList(item)"
+                        >
+                          {{ deletingCardId === item.resourceId ? "删除中…" : "删除" }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -663,7 +724,30 @@ onBeforeUnmount(() => {
   color: #fff;
 }
 .m-title { margin: 0 0 4px; font-size: 13.5px; font-weight: 650; line-height: 1.35; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
-.m-sub { font-size: 11.5px; color: rgba(255,255,255,.84); display: flex; justify-content: space-between; gap: 8px; }
+.m-sub { font-size: 11.5px; color: rgba(255,255,255,.84); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-sub-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.m-author { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-more-wrap { position: relative; display: inline-flex; align-items: center; }
+.m-more-btn {
+  width: 24px; height: 24px; padding: 0; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.22); background: rgba(12, 18, 15, .62); color: #fff;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(6px); transition: background .14s, border-color .14s;
+}
+.m-more-btn:hover { background: rgba(12, 18, 15, .92); border-color: rgba(255,255,255,.55); }
+.m-card-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30;
+  min-width: 88px; padding: 4px; border-radius: 8px;
+  background: var(--panel, #161d1a); border: 1px solid var(--line-strong, rgba(255,255,255,.16));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .38);
+}
+.m-menu-item {
+  width: 100%; padding: 6px 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--paper, #fff); font-size: 12.5px; font-weight: 600;
+  text-align: left; cursor: pointer; white-space: nowrap;
+}
+.m-menu-item.danger { color: var(--coral, #e0525e); }
+.m-menu-item.danger:hover { background: rgba(224, 82, 94, .14); }
 
 /* Detail Layout */
 .detail-layout { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 18px; align-items: stretch; }

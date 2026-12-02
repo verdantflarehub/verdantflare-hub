@@ -770,7 +770,7 @@ onBeforeUnmount(() => {
                   class="tag-chip green subj-select"
                   aria-label="切换作品分类"
                   :value="detail.subjectCategory || (isKnowledge ? 'skill_oss' : 'beauty')"
-                  :disabled="savingMeta"
+                  :disabled="savingMeta || !detail.canEdit"
                   @change="changeSubjectCategory"
                 >
                   <template v-if="isKnowledge || detail.mediaType === 'knowledge'">
@@ -794,7 +794,7 @@ onBeforeUnmount(() => {
                   {{ detail.mediaType === "knowledge" ? "知识条目" : (detail.mediaType === "video" ? "视频参考" : (hasMulti ? `多图 · ${detailItems.length} 张` : "单图")) }}
                 </span>
                 <h2>{{ detail.title }}</h2>
-                <button class="g-btn small" type="button" :disabled="savingMeta" @click="editTitle">改标题</button>
+                <button v-if="detail.canEdit" class="g-btn small" type="button" :disabled="savingMeta" @click="editTitle">改标题</button>
               </div>
               <span class="stage-submeta">
                 <template v-if="hasMulti">
@@ -810,7 +810,7 @@ onBeforeUnmount(() => {
               <div class="kb-hero-bar">
                 <span class="kb-meta-pill">{{ detail.sourceAuthor || "知识摘录" }}</span>
                 <div class="kb-hero-actions">
-                  <button v-if="!editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑正文</button>
+                  <button v-if="detail.canEdit && !editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑正文</button>
                   <button v-if="editingPrompt" class="g-btn primary small" type="button" :disabled="savingMeta" @click="savePrompt">保存正文</button>
                   <button v-if="editingPrompt" class="g-btn small" type="button" @click="editingPrompt = false">取消</button>
                   <button v-if="!editingPrompt" class="g-btn primary small" type="button" @click="copyText((detail.prompt || '').trim(), '文章全文')">复制全文</button>
@@ -1008,7 +1008,7 @@ onBeforeUnmount(() => {
               <div class="info-head">
                 <h3>{{ curItem.editPrompt ? "基准提示词" : "提示词" }}</h3>
                 <div style="display:flex;gap:6px;">
-                  <button v-if="!editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑</button>
+                  <button v-if="detail.canEdit && !editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑</button>
                   <button v-if="editingPrompt" class="g-btn primary small" type="button" :disabled="savingMeta" @click="savePrompt">保存</button>
                   <button v-if="editingPrompt" class="g-btn small" type="button" @click="editingPrompt = false">取消</button>
                   <button v-if="!editingPrompt" class="g-btn primary small" type="button" @click="copyText((detail.prompt || '').trim(), '提示词')">一键复制</button>
@@ -1082,7 +1082,7 @@ onBeforeUnmount(() => {
                 </a>
                 <a v-else class="g-btn" :href="curItem.imageUrl" :download="`${detail.resourceId}.png`">下载原图</a>
                 <button
-                  v-if="hasMulti"
+                  v-if="detail.canEdit && hasMulti"
                   class="g-btn"
                   :class="{ primary: !isCurCover }"
                   type="button"
@@ -1092,7 +1092,7 @@ onBeforeUnmount(() => {
                   {{ isCurCover ? "当前封面" : "设为封面" }}
                 </button>
                 <button
-                  v-if="hasMulti"
+                  v-if="detail.canEdit && hasMulti"
                   class="g-btn danger"
                   type="button"
                   :disabled="withdrawing"
@@ -1100,7 +1100,7 @@ onBeforeUnmount(() => {
                 >
                   {{ withdrawing ? "处理中…" : "删除当前图" }}
                 </button>
-                <button class="g-btn danger" type="button" :disabled="withdrawing" @click="withdraw(detail.resourceId)">
+                <button v-if="detail.canEdit" class="g-btn danger" type="button" :disabled="withdrawing" @click="withdraw(detail.resourceId)">
                   {{ withdrawing ? "撤回中…" : (hasMulti ? "撤回整组" : "撤回作品") }}
                 </button>
               </div>
@@ -1188,7 +1188,7 @@ onBeforeUnmount(() => {
                   查看原帖 ↗
                 </a>
                 <span v-else class="k-source-muted">{{ item.modelName || "知识沉淀" }}</span>
-                <div class="m-more-wrap" @click.stop>
+                <div v-if="item.canEdit" class="m-more-wrap" @click.stop>
                   <button
                     type="button"
                     class="k-more-btn"
@@ -1238,7 +1238,7 @@ onBeforeUnmount(() => {
                   <span>{{ item.modelName || mediaLabel }}<template v-if="item.aspectRatio"> · {{ item.aspectRatio }}</template></span>
                   <div class="m-sub-right">
                     <span class="m-author">{{ item.sourceAuthor || "" }}</span>
-                    <div class="m-more-wrap" @click.stop>
+                    <div v-if="item.canEdit" class="m-more-wrap" @click.stop>
                       <button
                         type="button"
                         class="m-more-btn"

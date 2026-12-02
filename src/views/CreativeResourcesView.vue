@@ -30,6 +30,7 @@ const subjectLabels = {
   beauty: "美女",
   handsome: "帅哥",
   animal: "动物",
+  white_model: "白模视频",
 };
 
 const mediaType = computed(() => (props.path.startsWith("/prompts/videos") ? "video" : "image"));
@@ -202,6 +203,26 @@ const editTitle = async () => {
     emit("toast", "标题已更新");
   } catch (cause) {
     emit("toast", cause instanceof Error ? cause.message : "更新标题失败");
+  } finally {
+    savingMeta.value = false;
+  }
+};
+
+const changeSubjectCategory = async (event) => {
+  if (!detail.value) return;
+  const next = String(event?.target?.value || "").trim();
+  if (!next || next === detail.value.subjectCategory) return;
+  savingMeta.value = true;
+  try {
+    const updated = await controlApi.updateCreativeResource(detail.value.resourceId, { subject_category: next });
+    if (updated?.resourceId) {
+      detail.value = updated;
+      const idx = items.value.findIndex((x) => x.resourceId === updated.resourceId);
+      if (idx >= 0) items.value[idx] = { ...items.value[idx], subjectCategory: updated.subjectCategory };
+    }
+    emit("toast", `分类已改为「${subjectLabels[next] || next}」`);
+  } catch (cause) {
+    emit("toast", cause instanceof Error ? cause.message : "更新分类失败");
   } finally {
     savingMeta.value = false;
   }
@@ -384,7 +405,18 @@ onBeforeUnmount(() => {
           <section class="stage-card">
             <div class="stage-toolbar">
               <div class="stage-title-wrap">
-                <span class="tag-chip green">{{ subjectLabels[detail.subjectCategory] || "美女" }}</span>
+                <select
+                  class="tag-chip green subj-select"
+                  aria-label="切换作品分类"
+                  :value="detail.subjectCategory || 'beauty'"
+                  :disabled="savingMeta"
+                  @change="changeSubjectCategory"
+                >
+                  <option value="beauty">美女</option>
+                  <option value="handsome">帅哥</option>
+                  <option value="animal">动物</option>
+                  <option value="white_model">白模视频</option>
+                </select>
                 <span class="tag-chip" :class="detail.verificationStatus === 'unverified' ? 'amber' : 'green'">
                   {{ detail.verificationStatus === "unverified" ? "未验证" : "已验证" }}
                 </span>
@@ -551,6 +583,7 @@ onBeforeUnmount(() => {
             <button type="button" class="pill" :class="{ active: subjectFilter === 'beauty' }" @click="subjectFilter = 'beauty'">美女</button>
             <button type="button" class="pill" :class="{ active: subjectFilter === 'handsome' }" @click="subjectFilter = 'handsome'">帅哥</button>
             <button type="button" class="pill" :class="{ active: subjectFilter === 'animal' }" @click="subjectFilter = 'animal'">动物</button>
+            <button type="button" class="pill" :class="{ active: subjectFilter === 'white_model' }" @click="subjectFilter = 'white_model'">白模视频</button>
             <span class="filter-sep" />
             <button type="button" class="pill" :class="{ active: layoutFilter === 'all' }" @click="layoutFilter = 'all'">全部形态</button>
             <button type="button" class="pill" :class="{ active: layoutFilter === 'single' }" @click="layoutFilter = 'single'">单图</button>
@@ -822,6 +855,8 @@ onBeforeUnmount(() => {
 
 .tag-chip { font-size: 11px; font-weight: 650; padding: 2px 9px; border-radius: 999px; background: var(--panel-raised); color: var(--muted); }
 .tag-chip.green { background: rgba(8, 126, 96, .12); color: var(--green); }
+.subj-select { border: 1px solid rgba(8, 126, 96, .28); cursor: pointer; outline: none; font: inherit; font-size: 11px; font-weight: 650; padding: 2px 8px; }
+.subj-select:hover:not(:disabled) { border-color: var(--green); }
 .tag-chip.amber { background: rgba(217, 119, 6, .14); color: #b45309; }
 .tag-chip.blue { background: rgba(37, 99, 235, .12); color: var(--blue, #2563eb); }
 .tag-chip.violet { background: rgba(124, 58, 237, .12); color: var(--violet, #7c3aed); }

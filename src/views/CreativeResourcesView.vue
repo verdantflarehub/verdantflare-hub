@@ -10,6 +10,7 @@ const items = ref([]);
 const detail = ref(null);
 const activeItemIdx = ref(0);
 const loading = ref(true);
+const refreshing = ref(false);
 const error = ref("");
 const search = ref("");
 const subjectFilter = ref("all");
@@ -19,6 +20,35 @@ const withdrawing = ref(false);
 const savingMeta = ref(false);
 const editingPrompt = ref(false);
 const promptDraft = ref("");
+
+const LIST_CACHE_PREFIX = "vf_creative_list_v1:";
+const BATCH_SIZE = 24;
+const visibleCount = ref(BATCH_SIZE);
+const loadMoreSentinel = ref(null);
+let loadMoreObserver = null;
+
+const readCachedList = (mt) => {
+  try {
+    const raw = window.localStorage.getItem(`${LIST_CACHE_PREFIX}${mt}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.items)) return parsed.items;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+};
+
+const writeCachedList = (mt, list) => {
+  try {
+    window.localStorage.setItem(
+      `${LIST_CACHE_PREFIX}${mt}`,
+      JSON.stringify({ ts: Date.now(), items: Array.isArray(list) ? list : [] }),
+    );
+  } catch {
+    // ignore quota/private-mode errors
+  }
+};
 
 const originLabels = {
   station_generated: "VF Station 实跑",
@@ -91,6 +121,36 @@ const filtered = computed(() => {
     }
     return true;
   });
+});
+
+const visibleItems = computed(() => filtered.value.slice(0, visibleCount.value));
+const hasMoreItems = computed(() => visibleCount.value < filtered.value.length);
+
+const loadMore = () => {
+  if (visibleCount.value < filtered.value.length) {
+    visibleCount.value = Math.min(filtered.value.length, visibleCount.value + BATCH_SIZE);
+  }
+};
+
+watch([mediaType, subjectFilter, layoutFilter, verifyFilter, search], () => {
+  visibleCount.value = BATCH_SIZE;
+});
+
+watch(loadMoreSentinel, (el) => {
+  if (loadMoreObserver) {
+    loadMoreObserver.disconnect();
+    loadMoreObserver = null;
+  }
+  if (!el || typeof window.IntersectionObserver !== "function") return;
+  loadMoreObserver = new window.IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        loadMore();
+      }
+    },
+    { rootMargin: "420px 0px" },
+  );
+  loadMoreObserver.observe(el);
 });
 
 const detailItems = computed(() => {
@@ -489,21 +549,36 @@ watch(
 );
 
 const load = async () => {
-  loading.value = true;
   error.value = "";
   activeItemIdx.value = 0;
+  const mt = mediaType.value;
+  const cached = !selectedId.value ? readCachedList(mt) : null;
+  if (cached && cached.length > 0) {
+    items.value = cached;
+    detail.value = null;
+    loading.value = false;
+    refreshing.value = true;
+  } else {
+    loading.value = true;
+    refreshing.value = false;
+  }
   try {
-    const listRes = await controlApi.listCreativeResources({ mediaType: mediaType.value });
-    items.value = Array.isArray(listRes?.items) ? listRes.items : [];
+    const listRes = await controlApi.listCreativeResources({ mediaType: mt });
+    const fresh = Array.isArray(listRes?.items) ? listRes.items : [];
+    items.value = fresh;
+    writeCachedList(mt, fresh);
     if (selectedId.value) {
       detail.value = await controlApi.getCreativeResource(selectedId.value);
     } else {
       detail.value = null;
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "灵感资产加载失败";
+    if (!items.value.length || selectedId.value) {
+      error.value = cause instanceof Error ? cause.message : "灵感资产加载失败";
+    }
   } finally {
     loading.value = false;
+    refreshing.value = false;
   }
 };
 
@@ -539,6 +614,7 @@ const setCurrentAsCover = async () => {
       const idx = items.value.findIndex((x) => x.resourceId === updated.resourceId);
       if (idx >= 0) {
         items.value[idx] = { ...items.value[idx], imageSha256: updated.imageSha256, resolution: updated.resolution };
+        writeCachedList(mediaType.value, items.value);
       }
     }
     emit("toast", "已将当前图片设为列表封面");
@@ -559,7 +635,10 @@ const editTitle = async () => {
     if (updated?.resourceId) {
       detail.value = updated;
       const idx = items.value.findIndex((x) => x.resourceId === updated.resourceId);
-      if (idx >= 0) items.value[idx] = { ...items.value[idx], title: updated.title };
+      if (idx >= 0) {
+        items.value[idx] = { ...items.value[idx], title: updated.title };
+        writeCachedList(mediaType.value, items.value);
+      }
     }
     emit("toast", "标题已更新");
   } catch (cause) {
@@ -579,7 +658,10 @@ const changeSubjectCategory = async (event) => {
     if (updated?.resourceId) {
       detail.value = updated;
       const idx = items.value.findIndex((x) => x.resourceId === updated.resourceId);
-      if (idx >= 0) items.value[idx] = { ...items.value[idx], subjectCategory: updated.subjectCategory };
+      if (idx >= 0) {
+        items.value[idx] = { ...items.value[idx], subjectCategory: updated.subjectCategory };
+        writeCachedList(mediaType.value, items.value);
+      }
     }
     emit("toast", `分类已改为「${subjectLabels[next] || next}」`);
   } catch (cause) {
@@ -665,6 +747,7 @@ const deleteCardFromList = async (item) => {
   try {
     await controlApi.withdrawCreativeResource(item.resourceId);
     items.value = items.value.filter((x) => x.resourceId !== item.resourceId);
+    writeCachedList(mediaType.value, items.value);
     emit("toast", "作品已删除");
   } catch (cause) {
     emit("toast", cause instanceof Error ? cause.message : "删除失败");
@@ -706,6 +789,10 @@ onMounted(() => {
   window.addEventListener("click", closeCardMenu);
 });
 onBeforeUnmount(() => {
+  if (loadMoreObserver) {
+    loadMoreObserver.disconnect();
+    loadMoreObserver = null;
+  }
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("click", closeCardMenu);
 });
@@ -745,7 +832,9 @@ onBeforeUnmount(() => {
           </button>
           <button class="g-btn" type="button" @click="navigate(listBasePath)">返回列表</button>
         </template>
-        <span v-else class="crumb-count">共 {{ filtered.length }} 组沉淀</span>
+        <span v-else class="crumb-count">
+          共 {{ filtered.length }} 组沉淀<template v-if="refreshing"> · 同步中…</template>
+        </span>
       </div>
     </header>
 
@@ -1219,13 +1308,14 @@ onBeforeUnmount(() => {
             </div>
           </article>
         </div>
-        <div v-else class="masonry">
-          <article
-            v-for="item in filtered"
-            :key="item.resourceId"
-            class="m-card"
-            @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
-          >
+        <template v-else>
+          <div class="masonry">
+            <article
+              v-for="item in visibleItems"
+              :key="item.resourceId"
+              class="m-card"
+              @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
+            >
             <div class="m-media" :style="cardAspectStyle(item)">
               <img :src="withImgParams(item.imageUrl || controlApi.creativeResourceImageUrl(item.resourceId), item.imageSha256, 480)" :alt="item.title" loading="lazy" decoding="async" @error="retryCardImage" />
               <div class="m-top-badges">
@@ -1270,7 +1360,12 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </article>
-        </div>
+          </div>
+          <div v-if="hasMoreItems" ref="loadMoreSentinel" class="load-more-bar">
+            <span class="load-more-hint">已加载 {{ visibleItems.length }} / {{ filtered.length }} 组</span>
+            <button type="button" class="g-btn" @click="loadMore">加载更多</button>
+          </div>
+        </template>
       </template>
     </div>
   </div>
@@ -1627,4 +1722,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--muted); text-align: center;
 }
 .g-feedback-actions { display: flex; gap: 10px; }
+.load-more-bar {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 20px 0 28px; color: var(--muted); font-size: 13px;
+}
+.load-more-hint { color: var(--muted); }
 </style>

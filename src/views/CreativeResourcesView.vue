@@ -726,7 +726,6 @@ onBeforeUnmount(() => {
               <div class="kb-hero-bar">
                 <span class="kb-meta-pill">{{ detail.sourceAuthor || "知识摘录" }}</span>
                 <div class="kb-hero-actions">
-                  <button class="g-btn small" type="button" @click="exportKnowledgeShareCard(detail)">导出分享图</button>
                   <button v-if="!editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑正文</button>
                   <button v-if="editingPrompt" class="g-btn primary small" type="button" :disabled="savingMeta" @click="savePrompt">保存正文</button>
                   <button v-if="editingPrompt" class="g-btn small" type="button" @click="editingPrompt = false">取消</button>

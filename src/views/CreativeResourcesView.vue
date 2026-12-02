@@ -130,6 +130,42 @@ const siblingNav = computed(() => {
   };
 });
 
+const cardAspectStyle = (item) => {
+  const res = String(item?.resolution || "").trim();
+  const rm = /(\d+)\s*[×xX*]\s*(\d+)/.exec(res);
+  if (rm) {
+    const w = Number(rm[1]);
+    const h = Number(rm[2]);
+    if (w > 0 && h > 0) {
+      const ratio = Math.max(0.45, Math.min(2.2, w / h));
+      return { aspectRatio: `${ratio.toFixed(3)}` };
+    }
+  }
+  const ar = String(item?.aspectRatio || "").trim();
+  const am = /(\d+)\s*:\s*(\d+)/.exec(ar);
+  if (am) {
+    const w = Number(am[1]);
+    const h = Number(am[2]);
+    if (w > 0 && h > 0) {
+      const ratio = Math.max(0.45, Math.min(2.2, w / h));
+      return { aspectRatio: `${ratio.toFixed(3)}` };
+    }
+  }
+  return { aspectRatio: "0.75" };
+};
+
+const retryCardImage = (event) => {
+  const img = event?.target;
+  if (!img || img.dataset.retried === "1") return;
+  img.dataset.retried = "1";
+  const src = img.getAttribute("src") || "";
+  if (!src) return;
+  window.setTimeout(() => {
+    const sep = src.includes("?") ? "&" : "?";
+    img.src = `${src}${sep}r=${Date.now()}`;
+  }, 800);
+};
+
 const withImgParams = (baseUrl, sha256, width = 0) => {
   const qs = [];
   if (width > 0) qs.push(`w=${width}`);
@@ -1190,8 +1226,8 @@ onBeforeUnmount(() => {
             class="m-card"
             @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
           >
-            <div class="m-media">
-              <img :src="withImgParams(item.imageUrl || controlApi.creativeResourceImageUrl(item.resourceId), item.imageSha256, 480)" :alt="item.title" loading="lazy" decoding="async" />
+            <div class="m-media" :style="cardAspectStyle(item)">
+              <img :src="withImgParams(item.imageUrl || controlApi.creativeResourceImageUrl(item.resourceId), item.imageSha256, 480)" :alt="item.title" loading="lazy" decoding="async" @error="retryCardImage" />
               <div class="m-top-badges">
                 <span class="kind-badge badge-subj">{{ subjectLabels[item.subjectCategory] || "美女" }}</span>
                 <span v-if="cardBadge(item)" class="kind-badge" :class="cardBadge(item).cls">{{ cardBadge(item).text }}</span>

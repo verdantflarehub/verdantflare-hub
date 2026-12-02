@@ -177,8 +177,141 @@ const knowledgeCoverUrl = (item) => {
   if (item?.imageUrl && item?.imageSha256) {
     return withImgParams(item.imageUrl, item.imageSha256, 720);
   }
-  const gh = extractGithubRepo(item?.prompt || "");
-  return gh ? gh.ogImage : "";
+  return "";
+};
+
+const wrapCanvasLines = (ctx, text, maxWidth, maxLines) => {
+  const chars = Array.from(String(text || "").replace(/\s+/g, " ").trim());
+  const lines = [];
+  let cur = "";
+  for (const ch of chars) {
+    const test = cur + ch;
+    if (ctx.measureText(test).width > maxWidth && cur) {
+      lines.push(cur);
+      cur = ch;
+      if (lines.length >= maxLines) break;
+    } else {
+      cur = test;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  if (lines.length === maxLines && chars.length > lines.join("").length) {
+    lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + "…";
+  }
+  return lines;
+};
+
+const exportKnowledgeShareCard = (item) => {
+  if (!item) return;
+  const gh = extractGithubRepo(item.prompt || "");
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 640;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, 1280, 640);
+  bg.addColorStop(0, "#ffffff");
+  bg.addColorStop(1, "#f4f8f6");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1280, 640);
+
+  // Subtle dot grid
+  ctx.fillStyle = "rgba(15, 23, 42, 0.055)";
+  for (let x = 40; x < 1260; x += 36) {
+    for (let y = 40; y < 600; y += 36) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Bottom brand bar
+  const bar = ctx.createLinearGradient(0, 0, 1280, 0);
+  bar.addColorStop(0, "#087e60");
+  bar.addColorStop(0.55, "#10b981");
+  bar.addColorStop(1, "#0f172a");
+  ctx.fillStyle = bar;
+  ctx.fillRect(0, 624, 1280, 16);
+
+  // Category badge
+  const catLabel = subjectLabels[item.subjectCategory] || "开源/Skill";
+  const badgeText = gh ? `GITHUB · ${catLabel}` : `X KNOWLEDGE · ${catLabel}`;
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  const badgeW = ctx.measureText(badgeText).width + 40;
+  ctx.fillStyle = "rgba(8, 126, 96, 0.12)";
+  ctx.beginPath();
+  ctx.roundRect(72, 62, badgeW, 44, 22);
+  ctx.fill();
+  ctx.fillStyle = "#087e60";
+  ctx.fillText(badgeText, 92, 92);
+
+  // Right emblem box
+  ctx.fillStyle = gh ? "#0f172a" : "#087e60";
+  ctx.beginPath();
+  ctx.roundRect(1024, 64, 184, 184, 32);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '800 72px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText(gh ? "GH" : "𝕏", 1116, 178);
+  ctx.textAlign = "left";
+
+  // Main headline
+  if (gh) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = '500 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(`${gh.owner} /`, 72, 174);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    const repoLines = wrapCanvasLines(ctx, gh.repo, 910, 2);
+    repoLines.forEach((ln, idx) => ctx.fillText(ln, 72, 240 + idx * 66));
+
+    const summaryY = 240 + repoLines.length * 66 + 22;
+    ctx.fillStyle = "#334155";
+    ctx.font = '400 28px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    const sumLines = wrapCanvasLines(ctx, item.analysisSummary || item.title, 920, 3);
+    sumLines.forEach((ln, idx) => ctx.fillText(ln, 72, summaryY + idx * 44));
+  } else {
+    ctx.fillStyle = "#0f172a";
+    ctx.font = '800 48px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    const titleLines = wrapCanvasLines(ctx, item.title || "知识库摘录", 910, 2);
+    titleLines.forEach((ln, idx) => ctx.fillText(ln, 72, 194 + idx * 64));
+
+    const summaryY = 194 + titleLines.length * 64 + 34;
+    ctx.fillStyle = "#475569";
+    ctx.font = '400 28px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    const sumLines = wrapCanvasLines(ctx, item.analysisSummary || (item.prompt || "").slice(0, 180), 980, 4);
+    sumLines.forEach((ln, idx) => ctx.fillText(ln, 72, summaryY + idx * 44));
+  }
+
+  // Footer divider & metadata
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(72, 536);
+  ctx.lineTo(1208, 536);
+  ctx.stroke();
+
+  ctx.fillStyle = "#475569";
+  ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const leftFoot = gh
+    ? `github.com/${gh.fullName}${item.sourceAuthor ? `  ·  via ${item.sourceAuthor}` : ""}`
+    : `${item.sourceAuthor || "X 知识摘录"}  ·  ${item.sourceUrl || "hub.verdantflare.ai"}`;
+  ctx.fillText(leftFoot.slice(0, 62), 72, 586);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#087e60";
+  ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.fillText("VerdantFlare 知识库", 1208, 586);
+  ctx.textAlign = "left";
+
+  const link = document.createElement("a");
+  link.download = `${item.resourceId || "knowledge"}_share_card.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+  emit("toast", "已导出 1280×640 高清分享卡片 PNG");
 };
 
 const escapeHtml = (str) =>
@@ -593,6 +726,7 @@ onBeforeUnmount(() => {
               <div class="kb-hero-bar">
                 <span class="kb-meta-pill">{{ detail.sourceAuthor || "知识摘录" }}</span>
                 <div class="kb-hero-actions">
+                  <button class="g-btn small" type="button" @click="exportKnowledgeShareCard(detail)">导出分享图</button>
                   <button v-if="!editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑正文</button>
                   <button v-if="editingPrompt" class="g-btn primary small" type="button" :disabled="savingMeta" @click="savePrompt">保存正文</button>
                   <button v-if="editingPrompt" class="g-btn small" type="button" @click="editingPrompt = false">取消</button>
@@ -614,14 +748,42 @@ onBeforeUnmount(() => {
                 :href="detailGithubRepo.url"
                 target="_blank"
                 rel="noreferrer"
-                class="kb-gh-card"
+                class="vf-share-card is-github"
               >
-                <img class="kb-gh-img" :src="detailGithubRepo.ogImage" :alt="detailGithubRepo.fullName" />
-                <div class="kb-gh-bar">
-                  <span class="kb-gh-name">GitHub · {{ detailGithubRepo.fullName }}</span>
-                  <span class="kb-gh-go">打开仓库 ↗</span>
+                <div class="vf-sc-main">
+                  <div class="vf-sc-left">
+                    <span class="vf-sc-badge">GITHUB · {{ subjectLabels[detail.subjectCategory] || "开源/Skill" }}</span>
+                    <div class="vf-sc-repo">
+                      <span class="vf-sc-owner">{{ detailGithubRepo.owner }} /</span>
+                      <strong class="vf-sc-name">{{ detailGithubRepo.repo }}</strong>
+                    </div>
+                    <p class="vf-sc-desc">{{ detail.analysisSummary || detail.title }}</p>
+                  </div>
+                  <div class="vf-sc-emblem" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor">
+                      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+                    </svg>
+                  </div>
+                </div>
+                <div class="vf-sc-foot">
+                  <span>github.com/{{ detailGithubRepo.fullName }}<template v-if="detail.sourceAuthor"> · via {{ detail.sourceAuthor }}</template></span>
+                  <span class="vf-sc-brand">VerdantFlare 知识库 ↗</span>
                 </div>
               </a>
+              <div v-else class="vf-share-card is-x">
+                <div class="vf-sc-main">
+                  <div class="vf-sc-left">
+                    <span class="vf-sc-badge">X 知识摘录 · {{ subjectLabels[detail.subjectCategory] || "工作流/教程" }}</span>
+                    <h3 class="vf-sc-xtitle">{{ detail.title }}</h3>
+                    <p class="vf-sc-desc">{{ detail.analysisSummary || (detail.prompt || "").slice(0, 140) }}</p>
+                  </div>
+                  <div class="vf-sc-emblem is-x" aria-hidden="true">𝕏</div>
+                </div>
+                <div class="vf-sc-foot">
+                  <span>{{ detail.sourceAuthor || "X 推文精选" }}</span>
+                  <span class="vf-sc-brand">VerdantFlare 知识库</span>
+                </div>
+              </div>
 
               <textarea
                 v-if="editingPrompt"
@@ -832,6 +994,19 @@ onBeforeUnmount(() => {
           >
             <div v-if="knowledgeCoverUrl(item)" class="k-card-cover">
               <img :src="knowledgeCoverUrl(item)" :alt="item.title" loading="lazy" decoding="async" />
+            </div>
+            <div v-else class="k-card-visual" :class="extractGithubRepo(item.prompt || '') ? 'is-github' : 'is-x'">
+              <div class="k-vis-top">
+                <span class="k-vis-tag">{{ extractGithubRepo(item.prompt || '') ? "GITHUB 开源" : "X 推文精选" }}</span>
+                <span class="k-vis-icon">{{ extractGithubRepo(item.prompt || '') ? "GH" : "𝕏" }}</span>
+              </div>
+              <div class="k-vis-main">
+                <template v-if="extractGithubRepo(item.prompt || '')">
+                  <span class="k-vis-owner">{{ extractGithubRepo(item.prompt || '').owner }} /</span>
+                  <strong class="k-vis-repo">{{ extractGithubRepo(item.prompt || '').repo }}</strong>
+                </template>
+                <strong v-else class="k-vis-repo">{{ item.title }}</strong>
+              </div>
             </div>
             <div class="k-card-body">
               <div class="k-card-meta">
@@ -1169,6 +1344,29 @@ onBeforeUnmount(() => {
 .kb-gh-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #ffffff; border-top: 1px solid #e2e8f0; }
 .kb-gh-name { font-size: 13px; font-weight: 650; color: #0f172a; }
 .kb-gh-go { font-size: 12px; font-weight: 600; color: #087e60; }
+.vf-share-card { display: flex; flex-direction: column; justify-content: space-between; border-radius: 14px; overflow: hidden; border: 1px solid #dbe4e0; background: radial-gradient(circle at 1px 1px, rgba(15,23,42,.06) 1px, transparent 0) 0 0 / 22px 22px, linear-gradient(135deg, #ffffff 0%, #f3f8f5 100%); text-decoration: none; color: #0f172a; border-bottom: 6px solid #087e60; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.vf-share-card:hover { transform: translateY(-1px); border-color: #087e60; box-shadow: 0 12px 28px rgba(15, 23, 42, .08); }
+.vf-sc-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 26px 18px; }
+.vf-sc-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
+.vf-sc-badge { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 4px 10px; border-radius: 999px; background: rgba(8, 126, 96, .12); color: #087e60; }
+.vf-sc-repo { display: flex; flex-direction: column; gap: 2px; }
+.vf-sc-owner { font-size: 16px; font-weight: 500; color: #64748b; }
+.vf-sc-name { font-size: 28px; line-height: 1.22; font-weight: 800; color: #0f172a; word-break: break-word; }
+.vf-sc-xtitle { margin: 0; font-size: 23px; line-height: 1.35; font-weight: 800; color: #0f172a; }
+.vf-sc-desc { margin: 0; font-size: 14px; line-height: 1.65; color: #475569; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vf-sc-emblem { flex-shrink: 0; width: 84px; height: 84px; border-radius: 18px; background: #0f172a; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 800; box-shadow: 0 8px 18px rgba(15, 23, 42, .16); }
+.vf-sc-emblem.is-x { background: linear-gradient(135deg, #087e60, #0f172a); }
+.vf-sc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 26px; background: rgba(255, 255, 255, .86); border-top: 1px solid #e2e8f0; font-size: 12.5px; color: #475569; }
+.vf-sc-brand { font-weight: 700; color: #087e60; white-space: nowrap; }
+.k-card-visual { height: 148px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at 1px 1px, rgba(15,23,42,.06) 1px, transparent 0) 0 0 / 18px 18px, linear-gradient(135deg, #ffffff 0%, #f1f7f4 100%); border-bottom: 4px solid #087e60; }
+.k-card-visual.is-github { border-bottom-color: #0f172a; }
+.k-vis-top { display: flex; align-items: center; justify-content: space-between; }
+.k-vis-tag { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; background: rgba(8, 126, 96, .12); color: #087e60; }
+.k-vis-icon { width: 30px; height: 30px; border-radius: 8px; background: #0f172a; color: #fff; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.k-card-visual.is-x .k-vis-icon { background: #087e60; }
+.k-vis-main { display: flex; flex-direction: column; gap: 2px; }
+.k-vis-owner { font-size: 12px; color: #64748b; }
+.k-vis-repo { font-size: 17px; line-height: 1.3; font-weight: 800; color: #0f172a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .kb-editor { width: 100%; min-height: 420px; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.7; color: #0f172a; background: #f8fafc; resize: vertical; }
 .kb-article { font-size: 15px; line-height: 1.85; color: #1e293b; max-width: 780px; }
 .kb-article :deep(.kb-h) { margin: 22px 0 10px; font-weight: 700; color: #0f172a; line-height: 1.4; }

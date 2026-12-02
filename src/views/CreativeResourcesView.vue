@@ -146,6 +146,132 @@ const cardBadge = (item) => {
   return null;
 };
 
+const extractExternalLinks = (text = "") => {
+  const seen = new Set();
+  const out = [];
+  for (const m of String(text || "").match(/https?:\/\/[^\s<>()[\]"'`）】，。]+/gi) || []) {
+    const clean = m.replace(/[.,;:!?]+$/, "");
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+};
+
+const extractGithubRepo = (text = "") => {
+  const m = /https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i.exec(String(text || ""));
+  if (!m) return null;
+  const owner = m[1];
+  const repo = m[2].replace(/\.git$/i, "").replace(/[.,;:!?]+$/, "");
+  return {
+    owner,
+    repo,
+    fullName: `${owner}/${repo}`,
+    url: `https://github.com/${owner}/${repo}`,
+    ogImage: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
+  };
+};
+
+const knowledgeCoverUrl = (item) => {
+  if (item?.imageUrl && item?.imageSha256) {
+    return withImgParams(item.imageUrl, item.imageSha256, 720);
+  }
+  const gh = extractGithubRepo(item?.prompt || "");
+  return gh ? gh.ogImage : "";
+};
+
+const escapeHtml = (str) =>
+  String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const renderInlineMd = (line) => {
+  let s = escapeHtml(line);
+  s = s.replace(/`([^`]+)`/g, '<code class="kb-code">$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer" class="kb-link">$1 ↗</a>');
+  s = s.replace(/(^|[\s：(（])(https?:\/\/[^\s<)）\]】"']+)/g, '$1<a href="$2" target="_blank" rel="noreferrer" class="kb-link">$2 ↗</a>');
+  return s;
+};
+
+const renderKnowledgeMarkdown = (raw) => {
+  const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n");
+  const html = [];
+  let inUl = false;
+  let inOl = false;
+  let inCode = false;
+  let codeLines = [];
+
+  const closeLists = () => {
+    if (inUl) { html.push("</ul>"); inUl = false; }
+    if (inOl) { html.push("</ol>"); inOl = false; }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) {
+      closeLists();
+      if (inCode) {
+        html.push(`<pre class="kb-pre"><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+        codeLines = [];
+        inCode = false;
+      } else {
+        inCode = true;
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(line);
+      continue;
+    }
+    if (!trimmed) {
+      closeLists();
+      continue;
+    }
+    const hMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (hMatch) {
+      closeLists();
+      const lvl = Math.min(4, Math.max(2, hMatch[1].length + 1));
+      html.push(`<h${lvl} class="kb-h kb-h${lvl}">${renderInlineMd(hMatch[2])}</h${lvl}>`);
+      continue;
+    }
+    if (trimmed.startsWith("> ")) {
+      closeLists();
+      html.push(`<blockquote class="kb-quote">${renderInlineMd(trimmed.slice(2))}</blockquote>`);
+      continue;
+    }
+    const ulMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
+    if (ulMatch) {
+      if (inOl) { html.push("</ol>"); inOl = false; }
+      if (!inUl) { html.push('<ul class="kb-ul">'); inUl = true; }
+      html.push(`<li>${renderInlineMd(ulMatch[1])}</li>`);
+      continue;
+    }
+    const olMatch = /^\d+\.\s+(.+)$/.exec(trimmed);
+    if (olMatch) {
+      if (inUl) { html.push("</ul>"); inUl = false; }
+      if (!inOl) { html.push('<ol class="kb-ol">'); inOl = true; }
+      html.push(`<li>${renderInlineMd(olMatch[1])}</li>`);
+      continue;
+    }
+    closeLists();
+    html.push(`<p class="kb-p">${renderInlineMd(trimmed)}</p>`);
+  }
+  closeLists();
+  if (inCode && codeLines.length) {
+    html.push(`<pre class="kb-pre"><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+  }
+  return html.join("\n");
+};
+
+const detailKnowledgeLinks = computed(() => extractExternalLinks(detail.value?.prompt || ""));
+const detailGithubRepo = computed(() => extractGithubRepo(detail.value?.prompt || ""));
+const detailKnowledgeHtml = computed(() => renderKnowledgeMarkdown(detail.value?.prompt || ""));
+
 const load = async () => {
   loading.value = true;
   error.value = "";
@@ -464,6 +590,16 @@ onBeforeUnmount(() => {
             </div>
 
             <div v-if="detail.mediaType === 'knowledge'" class="knowledge-reader">
+              <div class="kb-hero-bar">
+                <span class="kb-meta-pill">{{ detail.sourceAuthor || "知识摘录" }}</span>
+                <div class="kb-hero-actions">
+                  <button v-if="!editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑正文</button>
+                  <button v-if="editingPrompt" class="g-btn primary small" type="button" :disabled="savingMeta" @click="savePrompt">保存正文</button>
+                  <button v-if="editingPrompt" class="g-btn small" type="button" @click="editingPrompt = false">取消</button>
+                  <button v-if="!editingPrompt" class="g-btn primary small" type="button" @click="copyText((detail.prompt || '').trim(), '文章全文')">复制全文</button>
+                </div>
+              </div>
+
               <a
                 v-if="detail.imageUrl && detail.imageSha256"
                 :href="detail.imageUrl"
@@ -473,7 +609,28 @@ onBeforeUnmount(() => {
               >
                 <img class="knowledge-cover-img" :src="withImgParams(detail.imageUrl, detail.imageSha256, 960)" :alt="detail.title" />
               </a>
-              <pre class="knowledge-body-text">{{ detail.prompt }}</pre>
+              <a
+                v-else-if="detailGithubRepo"
+                :href="detailGithubRepo.url"
+                target="_blank"
+                rel="noreferrer"
+                class="kb-gh-card"
+              >
+                <img class="kb-gh-img" :src="detailGithubRepo.ogImage" :alt="detailGithubRepo.fullName" />
+                <div class="kb-gh-bar">
+                  <span class="kb-gh-name">GitHub · {{ detailGithubRepo.fullName }}</span>
+                  <span class="kb-gh-go">打开仓库 ↗</span>
+                </div>
+              </a>
+
+              <textarea
+                v-if="editingPrompt"
+                v-model="promptDraft"
+                class="kb-editor"
+                aria-label="编辑知识库 Markdown 正文"
+              />
+              <!-- eslint-disable-next-line vue/no-v-html -->
+              <article v-else class="kb-article" v-html="detailKnowledgeHtml" />
             </div>
             <div v-else class="stage-canvas">
               <button v-if="hasMulti" class="stage-nav-btn prev" type="button" aria-label="上一张" @click="stepItem(-1)">
@@ -528,7 +685,7 @@ onBeforeUnmount(() => {
               <pre class="prompt-box">{{ curItem.editPrompt }}</pre>
             </div>
 
-            <div class="info-card">
+            <div v-if="detail.mediaType !== 'knowledge'" class="info-card">
               <div class="info-head">
                 <h3>{{ curItem.editPrompt ? "基准提示词" : "提示词" }}</h3>
                 <div style="display:flex;gap:6px;">
@@ -545,10 +702,30 @@ onBeforeUnmount(() => {
 
             <div v-if="detail.analysisSummary" class="info-card">
               <div class="info-head">
-                <h3>{{ detail.mediaType === "video" ? "视频镜头与运镜拆解" : "画面与风格拆解" }}</h3>
-                <button class="g-btn small" type="button" @click="copyText(detail.analysisSummary, '拆解分析')">复制拆解</button>
+                <h3>{{ detail.mediaType === "knowledge" ? "核心价值摘要" : (detail.mediaType === "video" ? "视频镜头与运镜拆解" : "画面与风格拆解") }}</h3>
+                <button class="g-btn small" type="button" @click="copyText(detail.analysisSummary, detail.mediaType === 'knowledge' ? '摘要' : '拆解分析')">{{ detail.mediaType === "knowledge" ? "复制摘要" : "复制拆解" }}</button>
               </div>
-              <pre class="prompt-box compact">{{ detail.analysisSummary }}</pre>
+              <p class="kb-summary-box" v-if="detail.mediaType === 'knowledge'">{{ detail.analysisSummary }}</p>
+              <pre v-else class="prompt-box compact">{{ detail.analysisSummary }}</pre>
+            </div>
+
+            <div v-if="detail.mediaType === 'knowledge' && detailKnowledgeLinks.length" class="info-card">
+              <div class="info-head">
+                <h3>关联外链与仓库</h3>
+              </div>
+              <div class="kb-links-list">
+                <a
+                  v-for="lnk in detailKnowledgeLinks"
+                  :key="lnk"
+                  :href="lnk"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="kb-ext-item"
+                >
+                  <span class="kb-ext-url">{{ lnk }}</span>
+                  <span>↗</span>
+                </a>
+              </div>
             </div>
 
             <div class="info-card">
@@ -653,8 +830,8 @@ onBeforeUnmount(() => {
             class="k-card"
             @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
           >
-            <div v-if="item.imageUrl && item.imageSha256" class="k-card-cover">
-              <img :src="withImgParams(item.imageUrl, item.imageSha256, 640)" :alt="item.title" loading="lazy" decoding="async" />
+            <div v-if="knowledgeCoverUrl(item)" class="k-card-cover">
+              <img :src="knowledgeCoverUrl(item)" :alt="item.title" loading="lazy" decoding="async" />
             </div>
             <div class="k-card-body">
               <div class="k-card-meta">
@@ -980,10 +1157,38 @@ onBeforeUnmount(() => {
 .k-source-muted { font-size: 12px; color: var(--muted); }
 .k-more-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .k-more-btn:hover { background: var(--panel-raised); color: var(--ink); }
-.knowledge-reader { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; max-height: 76vh; overflow-y: auto; }
-.knowledge-cover-link { display: block; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
-.knowledge-cover-img { width: 100%; max-height: 360px; object-fit: contain; background: var(--panel-raised); display: block; }
-.knowledge-body-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 14px; line-height: 1.75; color: var(--ink); }
+.knowledge-reader { padding: 24px 32px; display: flex; flex-direction: column; gap: 18px; max-height: 78vh; overflow-y: auto; background: #ffffff; color: #1e293b; }
+.kb-hero-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+.kb-meta-pill { font-size: 13px; font-weight: 600; color: #475569; }
+.kb-hero-actions { display: flex; align-items: center; gap: 8px; }
+.knowledge-cover-link { display: block; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; background: #f8fafc; }
+.knowledge-cover-img { width: 100%; max-height: 360px; object-fit: cover; display: block; }
+.kb-gh-card { display: block; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; background: #f8fafc; text-decoration: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.kb-gh-card:hover { border-color: #087e60; box-shadow: 0 8px 20px rgba(15, 23, 42, .08); }
+.kb-gh-img { width: 100%; max-height: 340px; object-fit: cover; display: block; background: #f1f5f9; }
+.kb-gh-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #ffffff; border-top: 1px solid #e2e8f0; }
+.kb-gh-name { font-size: 13px; font-weight: 650; color: #0f172a; }
+.kb-gh-go { font-size: 12px; font-weight: 600; color: #087e60; }
+.kb-editor { width: 100%; min-height: 420px; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.7; color: #0f172a; background: #f8fafc; resize: vertical; }
+.kb-article { font-size: 15px; line-height: 1.85; color: #1e293b; max-width: 780px; }
+.kb-article :deep(.kb-h) { margin: 22px 0 10px; font-weight: 700; color: #0f172a; line-height: 1.4; }
+.kb-article :deep(.kb-h2) { font-size: 20px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+.kb-article :deep(.kb-h3) { font-size: 17px; padding-left: 10px; border-left: 3px solid #087e60; }
+.kb-article :deep(.kb-h4) { font-size: 15px; color: #334155; }
+.kb-article :deep(.kb-p) { margin: 10px 0; color: #1e293b; }
+.kb-article :deep(.kb-ul), .kb-article :deep(.kb-ol) { margin: 10px 0 14px; padding-left: 22px; color: #1e293b; }
+.kb-article :deep(li) { margin: 6px 0; }
+.kb-article :deep(strong) { color: #0f172a; font-weight: 650; }
+.kb-article :deep(.kb-quote) { margin: 14px 0; padding: 10px 14px; border-left: 3px solid #087e60; background: #f1f5f9; border-radius: 0 8px 8px 0; color: #334155; }
+.kb-article :deep(.kb-code) { padding: 2px 6px; border-radius: 5px; background: #f1f5f9; color: #0f766e; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.kb-article :deep(.kb-pre) { margin: 14px 0; padding: 14px 16px; border-radius: 10px; background: #0f172a; color: #e2e8f0; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+.kb-article :deep(.kb-link) { color: #087e60; font-weight: 500; text-decoration: none; word-break: break-all; }
+.kb-article :deep(.kb-link:hover) { text-decoration: underline; }
+.kb-summary-box { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--ink); }
+.kb-links-list { display: flex; flex-direction: column; gap: 8px; }
+.kb-ext-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-raised); color: var(--green); font-size: 12.5px; text-decoration: none; }
+.kb-ext-item:hover { border-color: var(--green); }
+.kb-ext-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag-chip.amber { background: rgba(217, 119, 6, .14); color: #b45309; }
 .tag-chip.blue { background: rgba(37, 99, 235, .12); color: var(--blue, #2563eb); }
 .tag-chip.violet { background: rgba(124, 58, 237, .12); color: var(--violet, #7c3aed); }

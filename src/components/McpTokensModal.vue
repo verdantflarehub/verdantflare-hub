@@ -20,6 +20,7 @@ const toolCheck = ref({ loading: false, names: [], error: "" });
 let requestVersion = 0;
 // Each purpose has its own MCP server: skill tokens only work on /skill-publishing/mcp.
 const purposes = {
+  asset_publish: { path: "/asset-publishing/mcp", env: "HUB_ASSET_MCP", overline: "HUB ASSET PUBLISHING MCP", title: "资产发布", scope: "官方资产发布", placeholder: "例如：AI 资产运营", tools: "asset_publish.", toolsLabel: "资产发布" },
   app_publish: { path: "/mcp", env: "HUB_MCP", overline: "HUB MARKET MCP", title: "应用发布", scope: "应用发布", placeholder: "例如：AI 应用发布" },
   model_publish: { path: "/mcp", env: "HUB_MCP", overline: "HUB MARKET MCP", title: "模型上架", scope: "模型管理", placeholder: "例如：AI 模型管理", tools: "model_publish.", toolsLabel: "模型" },
   skill_publish: { path: "/skill-publishing/mcp", env: "HUB_SKILL_MCP", overline: "HUB SKILL PUBLISHING MCP", title: "技能发布", scope: "技能发布", placeholder: "例如：AI 技能发布", tools: "skill_publish.", toolsLabel: "技能发布" },
@@ -27,6 +28,7 @@ const purposes = {
 const kind = computed(() => purposes[props.purpose] || purposes.app_publish);
 const endpoint = computed(() => `${window.location.origin}${kind.value.path}`);
 const isModel = computed(() => props.purpose === "model_publish");
+const isAsset = computed(() => props.purpose === "asset_publish");
 const isSkill = computed(() => props.purpose === "skill_publish");
 const formatDate = (value) => {
   const date = new Date(value);
@@ -127,6 +129,7 @@ const verifyTools = async () => {
       <section class="modal-card mcp-token-modal">
         <header><div><span class="page-overline">{{ kind.overline }}</span><h2 id="mcp-token-title">{{ kind.title }} · MCP 访问令牌</h2><p>为 AI 工具签发、查看和吊销{{ kind.scope }}令牌。</p></div><button class="icon-button" aria-label="关闭令牌管理" :disabled="saving" @click="closeModal"><AppIcon name="close" /></button></header>
         <p v-if="isModel" class="ops-note">已开放受限的渠道、计费、真实探针与分阶段上架工具。写入仍需当前模型运营权限、配置修订和幂等请求 ID；供应商密钥仅通过一次性 HTTPS 上传，不要放进 AI 对话。</p>
+        <p v-if="isAsset" class="ops-note">用于 VF 官方图片／视频候选、直传、预检、发布和撤回；每次调用均核对当前官方组织与资产运营角色。媒体使用单次 PUT 上传，不进入 MCP 参数。</p>
         <p v-if="isSkill" class="ops-note">技能发布 MCP 只从 verdantflare-skills 仓库发布工作流产出的 Release 登记发行，不接受上传文件；登记、预检、发布和撤回都需要你当前的技能运营角色，且组织未冻结。此令牌不能用于应用／模型 MCP。</p>
         <section class="security-callout"><AppIcon name="key" :size="22" /><div><strong>在 AI 工具中配置</strong><p><code>{{ kind.env }}_URL={{ endpoint }}</code> 与 <code>{{ kind.env }}_BEARER_TOKEN</code>。令牌代表你本人；角色被撤销或令牌被吊销后立即失效。明文只在签发时显示一次。</p></div></section>
         <section v-if="created" class="content-panel key-secret-panel"><div class="section-heading"><div><h2>请立即保存新令牌</h2><p>关闭后不会再次显示。请勿提交到代码库或发送给他人。</p></div><button class="icon-button" aria-label="关闭令牌展示" @click="closeCreated"><AppIcon name="close" :size="16" /></button></div><div class="key-secret-row"><code>{{ created.secret }}</code><button class="button secondary" @click="copy"><AppIcon name="copy" :size="15" />复制令牌</button></div><p>{{ created.expiresAt ? `有效至 ${formatDate(created.expiresAt)}` : '不过期，可随时吊销' }}</p><div v-if="kind.tools" class="mcp-tool-check"><button class="button secondary" :disabled="toolCheck.loading" @click="verifyTools">{{ toolCheck.loading ? '正在验证…' : '验证工具清单' }}</button><p v-if="toolCheck.error" role="alert">{{ toolCheck.error }}</p><div v-if="toolCheck.names.length" role="status"><strong>已发现 {{ toolCheck.names.length }} 个{{ kind.toolsLabel }}工具</strong><ul><li v-for="name in toolCheck.names" :key="name">{{ name }}</li></ul></div></div></section>

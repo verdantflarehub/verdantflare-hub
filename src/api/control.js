@@ -30,6 +30,16 @@ export const getCenterContext = () => request("/context");
 
 export const controlApi = {
   getCenterContext,
+  assetPublishing: (operation, payload = {}) => request(`/ops/v2/assets/${encodeURIComponent(operation)}`, { method: "POST", body: JSON.stringify(payload) }),
+  assetPreviewUrl: (id, role) => `${controlBase}/ops/v2/assets/${encodeURIComponent(id)}/preview/${role}`,
+  uploadAsset: async (url, file, mime = file.type) => {
+    const target = new URL(url, window.location.origin);
+    if (target.origin !== window.location.origin || !target.pathname.startsWith("/api/control/asset-publishing/uploads/")) throw new Error("上传地址无效");
+    const response = await fetch(target, { method: "PUT", credentials: "include", headers: { "Content-Type": mime }, body: file });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.message || body?.error?.message || `上传失败（${response.status}），请回读状态`);
+    return body;
+  },
   listSurveys: () => request("/ops/surveys"),
   createSurvey: (payload) => request("/ops/surveys", { method: "POST", body: JSON.stringify(payload) }),
   getSurveyStats: (surveyId) => request(`/ops/surveys/${encodeURIComponent(surveyId)}/stats`),

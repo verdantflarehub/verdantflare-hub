@@ -30,6 +30,7 @@ const subjectLabels = {
   beauty: "美女",
   handsome: "帅哥",
   animal: "动物",
+  white_model: "白模视频",
 };
 
 const mediaType = computed(() => (props.path.startsWith("/prompts/videos") ? "video" : "image"));
@@ -360,7 +361,7 @@ onBeforeUnmount(() => {
                   {{ detail.mediaType === "video" ? "视频参考" : (hasMulti ? `多图 · ${detailItems.length} 张` : "单图") }}
                 </span>
                 <h2>{{ detail.title }}</h2>
-                <button class="g-btn small" type="button" :disabled="savingMeta" @click="editTitle">改标题</button>
+                <button v-if="detail.canEdit" class="g-btn small" type="button" :disabled="savingMeta" @click="editTitle">改标题</button>
               </div>
               <span class="stage-submeta">
                 <template v-if="hasMulti">
@@ -429,7 +430,7 @@ onBeforeUnmount(() => {
               <div class="info-head">
                 <h3>{{ curItem.editPrompt ? "基准提示词" : "提示词" }}</h3>
                 <div style="display:flex;gap:6px;">
-                  <button v-if="!editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑</button>
+                  <button v-if="detail.canEdit && !editingPrompt" class="g-btn small" type="button" @click="startEditPrompt">编辑</button>
                   <button v-if="editingPrompt" class="g-btn primary small" type="button" :disabled="savingMeta" @click="savePrompt">保存</button>
                   <button v-if="editingPrompt" class="g-btn small" type="button" @click="editingPrompt = false">取消</button>
                   <button v-if="!editingPrompt" class="g-btn primary small" type="button" @click="copyText((detail.prompt || '').trim(), '提示词')">一键复制</button>
@@ -483,7 +484,7 @@ onBeforeUnmount(() => {
                 </a>
                 <a v-else class="g-btn" :href="curItem.imageUrl" :download="`${detail.resourceId}.png`">下载原图</a>
                 <button
-                  v-if="hasMulti"
+                  v-if="detail.canEdit && hasMulti"
                   class="g-btn"
                   :class="{ primary: !isCurCover }"
                   type="button"
@@ -493,7 +494,7 @@ onBeforeUnmount(() => {
                   {{ isCurCover ? "当前封面" : "设为封面" }}
                 </button>
                 <button
-                  v-if="hasMulti"
+                  v-if="detail.canEdit && hasMulti"
                   class="g-btn danger"
                   type="button"
                   :disabled="withdrawing"
@@ -501,7 +502,7 @@ onBeforeUnmount(() => {
                 >
                   {{ withdrawing ? "处理中…" : "删除当前图" }}
                 </button>
-                <button class="g-btn danger" type="button" :disabled="withdrawing" @click="withdraw(detail.resourceId)">
+                <button v-if="detail.canEdit" class="g-btn danger" type="button" :disabled="withdrawing" @click="withdraw(detail.resourceId)">
                   {{ withdrawing ? "撤回中…" : (hasMulti ? "撤回整组" : "撤回作品") }}
                 </button>
               </div>

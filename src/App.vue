@@ -9,6 +9,7 @@ import ExperienceView from "./views/ExperienceView.vue";
 import GuestHubView from "./views/GuestHubView.vue";
 import MarketView from "./views/MarketView.vue";
 import SkillMarketView from "./views/SkillMarketView.vue";
+import AssetPublishingView from "./views/AssetPublishingView.vue";
 import SkillCatalogAdminView from "./views/SkillCatalogAdminView.vue";
 import SkillDetailView from "./views/SkillDetailView.vue";
 import CreativeResourcesView from "./views/CreativeResourcesView.vue";
@@ -45,6 +46,7 @@ const activeOrganization = computed(() => {
 const canManageApps = computed(() => activeOrganization.value?.roles?.includes("app_ops_admin") || false);
 const canManageModels = computed(() => activeOrganization.value?.roles?.includes("api_ops_admin") || false);
 const canManageOrganizations = computed(() => activeOrganization.value?.roles?.includes("customer_success_admin") || false);
+const canManageAssets = computed(() => activeOrganization.value?.organizationId === "org_verdantflare" && activeOrganization.value?.status !== "冻结" && activeOrganization.value?.roles?.includes("asset_ops_admin"));
 const canManageSkills = computed(() => activeOrganization.value?.roles?.includes("skill_ops_admin") || false);
 watch([currentPath, canManageApps], ([path, allowed]) => {
   if (path === "/settings/mcp-tokens" && allowed) replace("/ops/apps?tokens=1");
@@ -75,6 +77,7 @@ const route = computed(() => {
   if (path.startsWith("/experience/sessions/")) return { component: SessionDetailView, area: "experience" };
   if (path === "/experience") return { component: ExperienceView, area: "experience" };
   if ((path === "/ops/models" || path.startsWith("/ops/models/")) && canManageModels.value) return { component: ModelCatalogAdminView, area: "operations" };
+  if (path === "/ops/assets" && canManageAssets.value) return { component: AssetPublishingView, area: "operations" };
   if (path === "/ops/skills" && canManageSkills.value) return { component: SkillCatalogAdminView, area: "operations" };
   if (path.startsWith("/ops/skills/") && canManageSkills.value) return { component: SkillDetailView, area: "operations" };
   if (path.startsWith("/api/")) return { component: ApiView, area: "api" };
@@ -171,6 +174,7 @@ watch([publicSurvey, agentHandoffPage], ([isPublic, isHandoff]) => { if (!isPubl
       :can-manage-apps="canManageApps"
       :can-manage-models="canManageModels"
       :can-manage-skills="canManageSkills"
+      :can-manage-assets="canManageAssets"
       :can-manage-organizations="canManageOrganizations"
       :context="context"
       :active-organization="activeOrganization"
@@ -185,7 +189,7 @@ watch([publicSurvey, agentHandoffPage], ([isPublic, isHandoff]) => { if (!isPubl
           :query="currentSearch"
           :organization="activeOrganization"
           :organizations="context.organizations"
-          :internal="canManageApps || canManageOrganizations || canManageSkills"
+          :internal="canManageApps || canManageOrganizations || canManageSkills || canManageAssets"
           @toast="showToast"
           @context-change="refreshContext"
           @switch-organization="(id) => changeOrganization(id, true)"

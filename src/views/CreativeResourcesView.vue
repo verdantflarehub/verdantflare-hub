@@ -404,6 +404,49 @@ const renderKnowledgeMarkdown = (raw) => {
 const detailKnowledgeLinks = computed(() => extractExternalLinks(detail.value?.prompt || ""));
 const detailGithubRepo = computed(() => extractGithubRepo(detail.value?.prompt || ""));
 const detailKnowledgeHtml = computed(() => renderKnowledgeMarkdown(detail.value?.prompt || ""));
+const unfurlCards = ref([]);
+const unfurlLoading = ref(false);
+
+const loadUnfurlCards = async (item) => {
+  if (!item || item.mediaType !== "knowledge") {
+    unfurlCards.value = [];
+    return;
+  }
+  const seen = new Set();
+  const urls = [];
+  for (const u of extractExternalLinks(item.prompt || "")) {
+    if (!seen.has(u)) { seen.add(u); urls.push(u); }
+  }
+  if (item.sourceUrl && !seen.has(item.sourceUrl)) {
+    seen.add(item.sourceUrl);
+    urls.push(item.sourceUrl);
+  }
+  if (!urls.length) {
+    unfurlCards.value = [];
+    return;
+  }
+  unfurlLoading.value = true;
+  try {
+    const results = await Promise.all(
+      urls.slice(0, 6).map((u) => controlApi.unfurlLink(u).catch(() => null)),
+    );
+    unfurlCards.value = results.filter(Boolean);
+  } finally {
+    unfurlLoading.value = false;
+  }
+};
+
+watch(
+  () => [detail.value?.resourceId, detail.value?.mediaType, detail.value?.prompt],
+  () => {
+    if (detail.value?.mediaType === "knowledge") {
+      loadUnfurlCards(detail.value);
+    } else {
+      unfurlCards.value = [];
+    }
+  },
+  { immediate: true },
+);
 
 const load = async () => {
   loading.value = true;
@@ -792,6 +835,73 @@ onBeforeUnmount(() => {
               />
               <!-- eslint-disable-next-line vue/no-v-html -->
               <article v-else class="kb-article" v-html="detailKnowledgeHtml" />
+
+              <!-- Dynamic Unfurl Cards (GitHub Repos, X Posts/Articles, Web Links) -->
+              <div v-if="unfurlCards.length" class="unfurl-stack">
+                <a
+                  v-for="card in unfurlCards"
+                  :key="card.url"
+                  :href="card.url"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="unfurl-card"
+                  :class="`is-${card.kind}`"
+                >
+                  <!-- GitHub Repo Card (X-style native preview) -->
+                  <template v-if="card.kind === 'github'">
+                    <div class="uf-gh-body">
+                      <div class="uf-gh-info">
+                        <div class="uf-gh-title">
+                          <span class="uf-gh-owner">{{ card.owner }}/</span><strong>{{ card.repo }}</strong>
+                        </div>
+                        <p v-if="card.description" class="uf-gh-desc">{{ card.description }}</p>
+                      </div>
+                      <img v-if="card.avatar" class="uf-gh-avatar" :src="card.avatar" :alt="card.owner" loading="lazy" />
+                    </div>
+                    <div class="uf-gh-stats">
+                      <div class="uf-gh-nums">
+                        <span v-if="card.language" class="uf-stat"><strong>{{ card.language }}</strong><span>Language</span></span>
+                        <span class="uf-stat"><strong>{{ card.stars ?? 0 }}</strong><span>Stars</span></span>
+                        <span class="uf-stat"><strong>{{ card.forks ?? 0 }}</strong><span>Forks</span></span>
+                      </div>
+                      <svg class="uf-gh-logo" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                        <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+                      </svg>
+                    </div>
+                    <div class="uf-bar">GitHub - {{ card.title }}<template v-if="card.description"> · {{ card.description }}</template></div>
+                  </template>
+
+                  <!-- X Post / Article Card -->
+                  <template v-else-if="card.kind === 'x'">
+                    <div class="uf-x-head">
+                      <img v-if="card.avatar" class="uf-x-avatar" :src="card.avatar" :alt="card.authorHandle" loading="lazy" />
+                      <div class="uf-x-author">
+                        <strong>{{ card.authorName || card.title }}</strong>
+                        <span>{{ card.authorHandle }}</span>
+                      </div>
+                      <span class="uf-x-mark" aria-hidden="true">𝕏</span>
+                    </div>
+                    <p v-if="card.description" class="uf-x-text">{{ card.description }}</p>
+                    <img v-if="card.image" class="uf-x-img" :src="card.image" :alt="card.title" loading="lazy" />
+                    <div class="uf-x-foot">
+                      <span>From x.com</span>
+                      <span v-if="card.likes || card.retweets">♥ {{ card.likes || 0 }} · ↻ {{ card.retweets || 0 }}</span>
+                    </div>
+                  </template>
+
+                  <!-- Generic Web Link Card -->
+                  <template v-else>
+                    <div class="uf-web-body">
+                      <div class="uf-web-info">
+                        <span class="uf-web-site">{{ card.siteName || "Web" }}</span>
+                        <strong class="uf-web-title">{{ card.title }}</strong>
+                        <p v-if="card.description" class="uf-web-desc">{{ card.description }}</p>
+                      </div>
+                      <img v-if="card.image" class="uf-web-img" :src="card.image" :alt="card.title" loading="lazy" />
+                    </div>
+                  </template>
+                </a>
+              </div>
             </div>
             <div v-else class="stage-canvas">
               <button v-if="hasMulti" class="stage-nav-btn prev" type="button" aria-label="上一张" @click="stepItem(-1)">
@@ -1366,6 +1476,37 @@ onBeforeUnmount(() => {
 .k-vis-main { display: flex; flex-direction: column; gap: 2px; }
 .k-vis-owner { font-size: 12px; color: #64748b; }
 .k-vis-repo { font-size: 17px; line-height: 1.3; font-weight: 800; color: #0f172a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.unfurl-stack { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; max-width: 780px; }
+.unfurl-card { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; border: 1px solid #dbe4e0; background: #ffffff; text-decoration: none; color: #0f172a; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.unfurl-card:hover { transform: translateY(-1px); border-color: #087e60; box-shadow: 0 10px 24px rgba(15, 23, 42, .08); }
+.unfurl-card.is-github { border-bottom: 5px solid #2563eb; }
+.uf-gh-body { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 20px 22px 12px; }
+.uf-gh-info { flex: 1; min-width: 0; }
+.uf-gh-title { font-size: 24px; line-height: 1.25; color: #0f172a; word-break: break-word; }
+.uf-gh-owner { font-weight: 400; color: #334155; }
+.uf-gh-desc { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: #64748b; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.uf-gh-avatar { width: 76px; height: 76px; border-radius: 14px; object-fit: cover; flex-shrink: 0; border: 1px solid #e2e8f0; }
+.uf-gh-stats { display: flex; align-items: center; justify-content: space-between; padding: 8px 22px 14px; }
+.uf-gh-nums { display: flex; align-items: center; gap: 22px; }
+.uf-stat { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #64748b; }
+.uf-stat strong { font-size: 14px; color: #0f172a; font-weight: 700; }
+.uf-gh-logo { color: #94a3b8; flex-shrink: 0; }
+.uf-bar { padding: 7px 14px; background: rgba(15, 23, 42, .84); color: #f8fafc; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uf-x-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px 8px; }
+.uf-x-avatar { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1px solid #e2e8f0; }
+.uf-x-author { display: flex; flex-direction: column; line-height: 1.3; flex: 1; min-width: 0; }
+.uf-x-author strong { font-size: 14px; color: #0f172a; }
+.uf-x-author span { font-size: 12.5px; color: #64748b; }
+.uf-x-mark { font-size: 20px; font-weight: 800; color: #0f172a; }
+.uf-x-text { margin: 0; padding: 4px 20px 12px; font-size: 14px; line-height: 1.65; color: #1e293b; white-space: pre-line; }
+.uf-x-img { width: 100%; max-height: 300px; object-fit: cover; display: block; border-top: 1px solid #e2e8f0; }
+.uf-x-foot { display: flex; align-items: center; justify-content: space-between; padding: 10px 20px; background: #f8fafc; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; }
+.uf-web-body { display: flex; align-items: stretch; justify-content: space-between; gap: 14px; padding: 16px 20px; }
+.uf-web-info { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.uf-web-site { font-size: 11.5px; font-weight: 600; color: #087e60; text-transform: uppercase; }
+.uf-web-title { font-size: 15px; color: #0f172a; line-height: 1.4; }
+.uf-web-desc { margin: 0; font-size: 13px; color: #64748b; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.uf-web-img { width: 140px; height: 96px; object-fit: cover; border-radius: 8px; flex-shrink: 0; border: 1px solid #e2e8f0; }
 .kb-editor { width: 100%; min-height: 420px; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.7; color: #0f172a; background: #f8fafc; resize: vertical; }
 .kb-article { font-size: 15px; line-height: 1.85; color: #1e293b; max-width: 780px; }
 .kb-article :deep(.kb-h) { margin: 22px 0 10px; font-weight: 700; color: #0f172a; line-height: 1.4; }

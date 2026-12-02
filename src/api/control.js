@@ -60,6 +60,7 @@ export const controlApi = {
   deleteCreativeResourceItem: (id, itemId) =>
     request(`/resources/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
   withdrawCreativeResource: (id) => request(`/resources/${encodeURIComponent(id)}/withdraw`, { method: "POST" }),
+  unfurlLink: (url) => request(`/unfurl?url=${encodeURIComponent(url)}`),
   creativeResourceImageUrl: (id) => `${controlBase}/resources/${encodeURIComponent(id)}/image`,
   listManagedSkills: () => request("/ops/v2/skills"),
   createManagedSkill: (payload) => request("/ops/v2/skills", { method: "POST", body: JSON.stringify(payload) }),

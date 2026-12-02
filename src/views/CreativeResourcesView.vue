@@ -35,6 +35,7 @@ const subjectLabels = {
   director_craft: "导演/制作",
   workflow_guide: "工作流/教程",
   industry_model: "行业/模型",
+  prompt_library: "提示词词库",
 };
 
 const mediaType = computed(() => {
@@ -404,6 +405,10 @@ const renderKnowledgeMarkdown = (raw) => {
 const detailKnowledgeLinks = computed(() => extractExternalLinks(detail.value?.prompt || ""));
 const detailGithubRepo = computed(() => extractGithubRepo(detail.value?.prompt || ""));
 const detailKnowledgeHtml = computed(() => renderKnowledgeMarkdown(detail.value?.prompt || ""));
+const detailKnowledgeCatalogItems = computed(() => {
+  if (detail.value?.mediaType !== "knowledge") return [];
+  return (detail.value?.items || []).filter((it) => it && it.itemId !== "base" && (it.editPrompt || it.imageUrl));
+});
 const unfurlCards = ref([]);
 const unfurlLoading = ref(false);
 
@@ -737,6 +742,7 @@ onBeforeUnmount(() => {
                     <option value="director_craft">导演/制作</option>
                     <option value="workflow_guide">工作流/教程</option>
                     <option value="industry_model">行业/模型</option>
+                    <option value="prompt_library">提示词词库</option>
                   </template>
                   <template v-else>
                     <option value="beauty">美女</option>
@@ -775,8 +781,18 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
+              <div v-if="detail.videoUrl" class="kb-video-wrap">
+                <video
+                  class="kb-video-player"
+                  controls
+                  playsinline
+                  preload="metadata"
+                  :poster="detail.imageUrl && detail.imageSha256 ? withImgParams(detail.imageUrl, detail.imageSha256, 720) : ''"
+                  :src="withImgParams(detail.videoUrl, detail.videoSha256)"
+                />
+              </div>
               <a
-                v-if="detail.imageUrl && detail.imageSha256"
+                v-else-if="detail.imageUrl && detail.imageSha256"
                 :href="detail.imageUrl"
                 target="_blank"
                 rel="noreferrer"
@@ -793,6 +809,44 @@ onBeforeUnmount(() => {
               />
               <!-- eslint-disable-next-line vue/no-v-html -->
               <article v-else class="kb-article" v-html="detailKnowledgeHtml" />
+
+              <!-- N-item Prompt & Image Catalog Cards inside Knowledge Base -->
+              <section v-if="detailKnowledgeCatalogItems.length" class="kb-catalog-section">
+                <h3 class="kb-catalog-heading">分项图文与提示词图鉴（共 {{ detailKnowledgeCatalogItems.length }} 套）</h3>
+                <div class="kb-catalog-list">
+                  <div v-for="(it, idx) in detailKnowledgeCatalogItems" :key="it.itemId || idx" class="kb-cat-card">
+                    <a
+                      v-if="it.imageUrl"
+                      :href="it.imageUrl"
+                      target="_blank"
+                      rel="noreferrer"
+                      class="kb-cat-img-wrap"
+                      title="点击查看高清原图"
+                    >
+                      <img class="kb-cat-img" :src="withImgParams(it.imageUrl, it.imageSha256, 480)" :alt="it.label" loading="lazy" />
+                    </a>
+                    <div class="kb-cat-body">
+                      <div class="kb-cat-head">
+                        <div class="kb-cat-titles">
+                          <span class="kb-cat-idx">#{{ idx + 1 }}</span>
+                          <strong>{{ it.label || `套图 ${idx + 1}` }}</strong>
+                          <span v-if="it.stepLabel" class="kb-cat-step">{{ it.stepLabel }}</span>
+                        </div>
+                        <button
+                          v-if="it.editPrompt"
+                          class="g-btn primary small"
+                          type="button"
+                          @click="copyText(it.editPrompt, `${it.label || '该套'}提示词`)"
+                        >
+                          复制提示词
+                        </button>
+                      </div>
+                      <p v-if="it.note" class="kb-cat-note">{{ it.note }}</p>
+                      <pre v-if="it.editPrompt" class="kb-cat-prompt">{{ it.editPrompt }}</pre>
+                    </div>
+                  </div>
+                </div>
+              </section>
 
               <!-- Dynamic Unfurl Cards (GitHub Repos, X Posts/Articles, Web Links) -->
               <div v-if="unfurlCards.length" class="unfurl-stack">
@@ -1030,6 +1084,7 @@ onBeforeUnmount(() => {
               <button type="button" class="pill" :class="{ active: subjectFilter === 'director_craft' }" @click="subjectFilter = 'director_craft'">导演/制作</button>
               <button type="button" class="pill" :class="{ active: subjectFilter === 'workflow_guide' }" @click="subjectFilter = 'workflow_guide'">工作流/教程</button>
               <button type="button" class="pill" :class="{ active: subjectFilter === 'industry_model' }" @click="subjectFilter = 'industry_model'">行业/模型</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'prompt_library' }" @click="subjectFilter = 'prompt_library'">提示词词库</button>
             </template>
             <template v-else>
               <button type="button" class="pill" :class="{ active: subjectFilter === 'beauty' }" @click="subjectFilter = 'beauty'">美女</button>
@@ -1078,6 +1133,9 @@ onBeforeUnmount(() => {
             <div class="k-card-body">
               <div class="k-card-meta">
                 <span class="tag-chip green">{{ subjectLabels[item.subjectCategory] || "开源/Skill" }}</span>
+                <span v-if="item.videoUrl || Number(item.itemCount || 1) > 1" class="tag-chip blue">
+                  {{ item.videoUrl ? "▶ 视频" : "" }}{{ item.videoUrl && Number(item.itemCount || 1) > 1 ? " · " : "" }}{{ Number(item.itemCount || 1) > 1 ? `${Number(item.itemCount) - 1} 套图词` : "" }}
+                </span>
                 <span class="k-card-author">{{ item.sourceAuthor || "知识摘录" }}</span>
               </div>
               <h3 class="k-card-title">{{ item.title }}</h3>
@@ -1465,6 +1523,22 @@ onBeforeUnmount(() => {
 .uf-web-title { font-size: 15px; color: #0f172a; line-height: 1.4; }
 .uf-web-desc { margin: 0; font-size: 13px; color: #64748b; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .uf-web-img { width: 140px; height: 96px; object-fit: cover; border-radius: 8px; flex-shrink: 0; border: 1px solid #e2e8f0; }
+.kb-video-wrap { display: flex; justify-content: center; background: #0f172a; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; }
+.kb-video-player { width: 100%; max-height: 440px; object-fit: contain; display: block; }
+.kb-catalog-section { margin-top: 8px; display: flex; flex-direction: column; gap: 14px; }
+.kb-catalog-heading { margin: 0; font-size: 17px; font-weight: 700; color: #0f172a; padding-left: 10px; border-left: 3px solid #087e60; }
+.kb-catalog-list { display: flex; flex-direction: column; gap: 16px; }
+.kb-cat-card { display: grid; grid-template-columns: 200px 1fr; gap: 18px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; }
+.kb-cat-img-wrap { display: block; border-radius: 10px; overflow: hidden; border: 1px solid #dbe4e0; background: #ffffff; aspect-ratio: 3 / 4; }
+.kb-cat-img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.kb-cat-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.kb-cat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kb-cat-titles { display: flex; align-items: center; gap: 8px; font-size: 16px; color: #0f172a; }
+.kb-cat-idx { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(8, 126, 96, .12); color: #087e60; }
+.kb-cat-step { font-size: 12px; color: #64748b; }
+.kb-cat-note { margin: 0; font-size: 13px; line-height: 1.6; color: #475569; }
+.kb-cat-prompt { margin: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #1e293b; font-family: inherit; font-size: 13px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 720px) { .kb-cat-card { grid-template-columns: 1fr; } }
 .kb-editor { width: 100%; min-height: 420px; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.7; color: #0f172a; background: #f8fafc; resize: vertical; }
 .kb-article { font-size: 15px; line-height: 1.85; color: #1e293b; max-width: 780px; }
 .kb-article :deep(.kb-h) { margin: 22px 0 10px; font-weight: 700; color: #0f172a; line-height: 1.4; }

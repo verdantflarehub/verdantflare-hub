@@ -428,7 +428,35 @@ const renderInlineMd = (line) => {
   return s;
 };
 
-const renderKnowledgeMarkdown = (raw) => {
+const resolveKnowledgeImageTarget = (rawTarget, detailObj) => {
+  const target = String(rawTarget || "").trim();
+  if (!target) return null;
+  if (target.startsWith("item:")) {
+    const itemId = target.slice(5).trim();
+    if (!itemId) return null;
+    const matched = (detailObj?.items || []).find((it) => it && it.itemId === itemId);
+    if (matched?.imageUrl) {
+      return {
+        fullUrl: matched.imageUrl,
+        displayUrl: withImgParams(matched.imageUrl, matched.imageSha256, 960),
+      };
+    }
+    if (detailObj?.resourceId) {
+      const base = `/api/control/resources/${encodeURIComponent(detailObj.resourceId)}/items/${encodeURIComponent(itemId)}/image`;
+      return {
+        fullUrl: base,
+        displayUrl: `${base}?w=960`,
+      };
+    }
+    return null;
+  }
+  if (/^https?:\/\//i.test(target)) {
+    return { fullUrl: target, displayUrl: target };
+  }
+  return null;
+};
+
+const renderKnowledgeMarkdown = (raw, detailObj = null) => {
   const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n");
   const html = [];
   let inUl = false;
@@ -461,6 +489,21 @@ const renderKnowledgeMarkdown = (raw) => {
     if (!trimmed) {
       closeLists();
       continue;
+    }
+    const imgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(trimmed);
+    if (imgMatch) {
+      closeLists();
+      const altText = escapeHtml((imgMatch[1] || "").trim());
+      const resolved = resolveKnowledgeImageTarget(imgMatch[2], detailObj);
+      if (resolved) {
+        const fullHref = escapeHtml(resolved.fullUrl);
+        const displaySrc = escapeHtml(resolved.displayUrl);
+        const captionHtml = altText ? `<figcaption class="kb-figcaption">${altText}</figcaption>` : "";
+        html.push(
+          `<figure class="kb-figure"><a href="${fullHref}" target="_blank" rel="noreferrer" class="kb-figure-link" title="点击查看高清原图"><img class="kb-figure-img" src="${displaySrc}" alt="${altText}" loading="lazy" /></a>${captionHtml}</figure>`,
+        );
+        continue;
+      }
     }
     const hMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
     if (hMatch) {
@@ -500,10 +543,23 @@ const renderKnowledgeMarkdown = (raw) => {
 
 const detailKnowledgeLinks = computed(() => extractExternalLinks(detail.value?.prompt || ""));
 const detailGithubRepo = computed(() => extractGithubRepo(detail.value?.prompt || ""));
-const detailKnowledgeHtml = computed(() => renderKnowledgeMarkdown(detail.value?.prompt || ""));
+const detailKnowledgeEmbeddedItemIds = computed(() => {
+  const ids = new Set();
+  const raw = String(detail.value?.prompt || "");
+  for (const m of raw.matchAll(/!\[[^\]]*\]\(item:([^)\s]+)\)/g)) {
+    if (m[1]) ids.add(m[1].trim());
+  }
+  return ids;
+});
+const detailKnowledgeHtml = computed(() => renderKnowledgeMarkdown(detail.value?.prompt || "", detail.value));
 const detailKnowledgeCatalogItems = computed(() => {
   if (detail.value?.mediaType !== "knowledge") return [];
-  return (detail.value?.items || []).filter((it) => it && it.itemId !== "base" && (it.editPrompt || it.imageUrl));
+  const embedded = detailKnowledgeEmbeddedItemIds.value;
+  return (detail.value?.items || []).filter((it) => {
+    if (!it || it.itemId === "base") return false;
+    if (it.editPrompt) return true;
+    return Boolean(it.imageUrl) && !embedded.has(it.itemId);
+  });
 });
 const unfurlCards = ref([]);
 const unfurlLoading = ref(false);
@@ -1685,6 +1741,10 @@ onBeforeUnmount(() => {
 .kb-article :deep(.kb-pre) { margin: 14px 0; padding: 14px 16px; border-radius: 10px; background: #0f172a; color: #e2e8f0; overflow-x: auto; font-size: 13px; line-height: 1.6; }
 .kb-article :deep(.kb-link) { color: #087e60; font-weight: 500; text-decoration: none; word-break: break-all; }
 .kb-article :deep(.kb-link:hover) { text-decoration: underline; }
+.kb-article :deep(.kb-figure) { margin: 18px 0; padding: 10px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.kb-article :deep(.kb-figure-link) { display: block; overflow: hidden; border-radius: 8px; }
+.kb-article :deep(.kb-figure-img) { width: 100%; max-height: 540px; object-fit: contain; display: block; border-radius: 8px; background: #fff; }
+.kb-article :deep(.kb-figcaption) { margin-top: 8px; font-size: 13px; color: #64748b; text-align: center; line-height: 1.5; }
 .kb-summary-box { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--ink); }
 .kb-links-list { display: flex; flex-direction: column; gap: 8px; }
 .kb-ext-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-raised); color: var(--green); font-size: 12.5px; text-decoration: none; }

@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, provide, ref, watch } from "vue";
+import { updateSpecialistScope } from "./composables/useUpdateSpecialist";
 import { controlApi, getCenterContext } from "./api/control";
 import AppIcon from "./components/AppIcon.vue";
 import SideNav from "./components/SideNav.vue";
@@ -42,6 +43,11 @@ const activeOrganization = computed(() => {
   if (!context.value) return null;
   return context.value.organizations.find((org) => org.organizationId === context.value.activeOrganizationId) || context.value.organizations[0];
 });
+provide(updateSpecialistScope, computed(() => {
+  const user = context.value?.loginSubject || context.value?.centerUserId;
+  const organization = activeOrganization.value?.organizationId;
+  return user && organization ? [user, organization, currentPath.value] : null;
+}));
 
 const canManageApps = computed(() => activeOrganization.value?.roles?.includes("app_ops_admin") || false);
 const canManageModels = computed(() => activeOrganization.value?.roles?.includes("api_ops_admin") || false);

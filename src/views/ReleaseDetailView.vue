@@ -15,7 +15,7 @@ import {
 } from "../utils/marketReleaseV2";
 
 const props = defineProps({ path: String });
-const specialist = useUpdateSpecialist("app");
+const specialist = useUpdateSpecialist("app", () => load());
 const emit = defineEmits(["toast"]);
 const appId = computed(() => props.path.split("/").filter(Boolean)[2]);
 const record = ref(null);
@@ -436,7 +436,7 @@ const save = async (channel = form.value.channel) => {
   <div class="page detail-workspace-page">
     <button class="back-button" @click="navigate('/ops/apps')"><AppIcon name="arrow" :size="16" />返回应用发布</button>
     <p v-if="loading">正在加载应用发布资料…</p>
-    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p><p v-if="record">已填写内容仍保留，请检查后重新保存。</p></div><button v-if="!record" class="button secondary" @click="load">重新加载</button></section>
     <template v-if="record && form">
       <section class="detail-command-bar internal-detail">

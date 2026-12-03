@@ -11,7 +11,7 @@ import { navigate } from "../router";
 import { useModal } from "../composables/useModal";
 import { formatSize, formatTime, kindLabel, packagesFor, releaseStatusLabel, sourceLabel, visibilityLabel } from "../utils/skillOps.js";
 
-const specialist = useUpdateSpecialist("skill");
+const specialist = useUpdateSpecialist("skill", () => load());
 const emit = defineEmits(["toast"]);
 const entries = ref([]);
 const releases = ref([]);
@@ -118,7 +118,7 @@ const create = async () => {
 <template>
   <div class="page ops-page">
     <header class="page-header"><div><span class="page-overline internal-overline">INTERNAL · SKILL OPERATIONS</span><h1>技能目录</h1><p>管理 Control 中的技能资料、技能发行与成员可下载的当前版本。</p></div><div class="detail-command-actions"><button class="button secondary" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />技能发布 MCP 令牌</button><button class="button primary" @click="openCreate"><AppIcon name="plus" :size="17" />新建技能资料</button></div></header>
-    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" @click="load">重新加载</button></section>
 
     <section class="metric-grid compact"><MetricCard label="技能条目" :value="String(entries.length)" :detail="`单技能 ${entries.filter((entry) => entry.kind !== 'bundle').length} · 能力组合 ${entries.filter((entry) => entry.kind === 'bundle').length}`" icon="playground" tone="mint" /><MetricCard label="已列出" :value="String(entries.filter((entry) => entry.visibility === 'listed').length)" detail="成员可在技能市场看到" icon="market" tone="blue" /><MetricCard label="当前发行" :value="currentReleaseId || '未发布'" :detail="currentReleaseId ? '成员下载的就是这一版' : '等待 MCP 登记并发布'" icon="release" tone="coral" /></section>

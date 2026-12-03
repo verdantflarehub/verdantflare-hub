@@ -1,6 +1,6 @@
 import { loginUrl } from "../config/site";
 
-const controlBase = (import.meta.env.VITE_CONTROL_API_BASE || "/api/control").replace(/\/$/, "");
+export const controlBase = (import.meta.env.VITE_CONTROL_API_BASE || "/api/control").replace(/\/$/, "");
 
 const request = async (path, options = {}) => {
   const headers = options.body instanceof FormData ? { ...options.headers } : { "Content-Type": "application/json", ...options.headers };
@@ -33,6 +33,7 @@ export const getCenterContext = () => request("/context");
 export const controlApi = {
   getCenterContext,
   updateSpecialistStatus: () => request("/ops/update-specialists"),
+  findUpdateSpecialist: (kind, requestId) => request(`/ops/update-specialists/${encodeURIComponent(kind)}/by-request/${encodeURIComponent(requestId)}`),
   runUpdateSpecialist: (kind, input) => request(`/ops/update-specialists/${encodeURIComponent(kind)}`, { method: "POST", body: JSON.stringify(input) }),
   resumeUpdateSpecialist: (kind, taskId) => request(`/ops/update-specialists/${encodeURIComponent(kind)}/${encodeURIComponent(taskId)}`, { method: "POST", body: "{}" }),
   modelGatewaySnapshot: (modelId) => request(`/ops/model-gateway-snapshot?${new URLSearchParams({ modelId })}`),

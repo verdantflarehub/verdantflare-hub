@@ -11,7 +11,7 @@ import { formatYuan, parseCNYFen } from "../utils/quota";
 import { useModal } from "../composables/useModal";
 
 const props = defineProps({ path: String });
-const specialist = useUpdateSpecialist("entitlement");
+const specialist = useUpdateSpecialist("entitlement", () => load());
 const emit = defineEmits(["toast", "context-change"]);
 const organizationId = computed(() => props.path.split("/").filter(Boolean).at(-1));
 const record = ref(null);
@@ -279,7 +279,7 @@ const saveMember = async () => {
   <div class="page detail-workspace-page">
     <button class="back-button" @click="navigate('/ops/organizations')"><AppIcon name="arrow" :size="16" />返回客户组织</button>
     <p v-if="loading">正在加载客户组织…</p>
-    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume" />
     <section v-if="error" class="ops-note"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" @click="load">重新加载</button></section>
     <template v-if="record && form">
       <section class="detail-command-bar internal-detail">

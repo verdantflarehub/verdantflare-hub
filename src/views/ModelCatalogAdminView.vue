@@ -8,7 +8,7 @@ import McpTokensModal from "../components/McpTokensModal.vue";
 import { navigate } from "../router";
 
 const props = defineProps({ path: { type: String, required: true } });
-const specialist = useUpdateSpecialist("model");
+const specialist = useUpdateSpecialist("model", async () => { await load(); if (gatewayConfig.value) await readGatewayConfig(); });
 const emit = defineEmits(["toast"]);
 const models = ref([]);
 const gatewayModels = ref([]);
@@ -206,7 +206,7 @@ onMounted(load);
       <div v-else-if="!isDetail" class="detail-command-actions"><button class="button secondary" type="button" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />MCP 访问令牌</button><button class="button primary" type="button" @click="navigate('/ops/models/new')"><AppIcon name="plus" :size="17" />新建草稿</button></div>
     </header>
 
-    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(async () => { await load(); if (gatewayConfig) await readGatewayConfig(); })" />
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" type="button" @click="load">重新加载</button></section>
     <section v-if="gatewayError" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>网关目录不可用</strong><p>{{ gatewayError }}。可编辑草稿，暂不能上架；请检查 Control 的网关凭据。</p></div><button class="button secondary" type="button" @click="loadGateway">重新核验</button></section>
 

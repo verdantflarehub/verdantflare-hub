@@ -1,9 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import CatalogCard from "../components/CatalogCard.vue";
 import { navigate } from "../router";
 import { packagesFor, releaseDocuments } from "../utils/skillOps";
+import { buildSkillInstallPrompt, skillHosts } from "../utils/skillInstallGuide";
 
 const props = defineProps({ path: { type: String, required: true } });
 const items = ref([]);
@@ -29,6 +30,41 @@ const fileUrl = (name) => controlApi.skillReleaseFileUrl(release.value.releaseId
 const sizeLabel = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const downloadsFor = (item) => packagesFor(release.value, item);
 const statusFor = (item) => downloadsFor(item).length ? "可下载" : "尚不可下载";
+const selectedFiles = computed(() => downloadsFor(selected.value));
+const selectedPackage = computed(() => selected.value?.kind === "skill"
+  ? selectedFiles.value.find((file) => file.skillId === selected.value.entryId) : null);
+const packageVersion = (file) => file?.version === release.value?.releaseId ? "" : file?.version;
+const hostId = ref(skillHosts[0].id);
+const host = computed(() => skillHosts.find((item) => item.id === hostId.value));
+const installGuide = computed(() => documents.value.find((file) => file.name === "Install.md"));
+const prompt = computed(() => buildSkillInstallPrompt(host.value, release.value?.releaseId, selectedFiles.value));
+const copyStatus = ref("");
+const showPrompt = ref(false);
+const promptField = ref(null);
+const downloadList = ref(null);
+watch([hostId, selectedId], () => {
+  copyStatus.value = "";
+  showPrompt.value = false;
+});
+const copyInstallPrompt = async () => {
+  const value = prompt.value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (value === prompt.value) copyStatus.value = "提示词已复制";
+  } catch {
+    if (value !== prompt.value) return;
+    showPrompt.value = true;
+    await nextTick();
+    promptField.value?.focus();
+    promptField.value?.select();
+    copyStatus.value = "提示词已选中，请用系统复制";
+  }
+};
+const showDownloads = () => {
+  downloadList.value?.focus();
+  downloadList.value?.scrollIntoView({ block: "nearest" });
+};
 const loadRelease = async () => {
   try {
     const result = await controlApi.getSkillRelease();
@@ -63,14 +99,11 @@ onMounted(load);
         <p>按创作目标发现能力组合，也可查看单项技能。下载技能包后，按同版安装指南在桌面智能体中加载。</p>
       </div>
     </header>
-    <section v-if="release" class="skill-release" aria-label="当前技能版本">
-      <div>
-        <strong>当前版本 {{ release.releaseId }}</strong>
-        <span v-if="release.authentication === 'unsigned'" class="skill-badge">工程候选 · 未签名</span>
-        <p>先读安装指南，再下载所需技能包；每个技能会连同它依赖的技能一起列出。</p>
-      </div>
+    <details v-if="release && !selectedId" class="skill-release">
+      <summary>发行清单与安装指南</summary>
+      <p>发行批次 {{ release.releaseId }}<template v-if="release.authentication === 'unsigned'"> · 未签名</template></p>
       <div class="skill-release-links"><a v-for="file in documents" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.label }}</a></div>
-    </section>
+    </details>
     <p v-else-if="releaseNote && !loading" class="skill-release-note">{{ releaseNote }}</p>
     <div v-if="loading" class="skills-feedback" role="status">正在读取技能目录…</div>
     <div v-else-if="error" class="skills-feedback" role="alert"><strong>目录暂时无法加载</strong><p>{{ error }}</p><button class="button secondary" type="button" @click="load">重新加载</button></div>
@@ -81,12 +114,36 @@ onMounted(load);
         <h2>{{ selected.name }}</h2>
         <p>{{ selected.description || selected.summary }}</p>
         <div v-if="selected.kind === 'bundle' && selected.previewSkillIds?.length" class="skill-preview"><h3>包含的技能</h3><p>下载时会连同各技能的依赖一起列出。</p><div class="skill-preview-ids"><span v-for="id in selected.previewSkillIds" :key="id">{{ id }}</span></div></div>
-        <dl><div><dt>目录 ID</dt><dd>{{ selected.entryId }}</dd></div><div><dt>版本</dt><dd>{{ downloadsFor(selected).length ? release.releaseId : "—" }}</dd></div><div><dt>分发状态</dt><dd>{{ statusFor(selected) }}</dd></div></dl>
-        <div v-if="downloadsFor(selected).length" class="skill-downloads">
+        <dl>
+          <div><dt>目录 ID</dt><dd>{{ selected.entryId }}</dd></div>
+          <div v-if="packageVersion(selectedPackage)"><dt>技能版本</dt><dd>{{ packageVersion(selectedPackage) }}</dd></div>
+          <div v-else-if="selectedFiles.length"><dt>发行批次</dt><dd>{{ release.releaseId }}</dd></div>
+          <div><dt>分发状态</dt><dd>{{ statusFor(selected) }}</dd></div>
+        </dl>
+        <template v-if="selectedFiles.length">
+          <a v-if="selectedFiles.length === 1" class="button primary" :href="fileUrl(selectedFiles[0].name)" :download="selectedFiles[0].name">下载技能包</a>
+          <button v-else class="button primary" type="button" @click="showDownloads">查看技能与依赖下载</button>
+          <section class="skill-local" aria-labelledby="skill-local-title">
+            <h3 id="skill-local-title">安装或更新到本地</h3>
+            <div class="skill-tabs" role="group" aria-label="选择智能体">
+              <button v-for="item in skillHosts" :key="item.id" type="button" :aria-pressed="hostId === item.id" @click="hostId = item.id">{{ item.label }}</button>
+            </div>
+            <p>把每个技能文件夹解压到 <code>{{ host.root }}</code>。每个文件夹内应直接包含 <code>SKILL.md</code>。如果你设置过自定义目录，以客户端实际配置为准。</p>
+            <p>安装后在新对话中检查技能是否可见。已有可用的 MCP 连接可以继续使用，需要首次配置时查看安装与配置指南。</p>
+            <p>也可以把提示词粘贴到 {{ host.label }} 的本地对话，并提供下面下载的 ZIP，由智能体帮你校验、备份和替换。</p>
+            <div class="skill-release-links">
+              <button v-if="prompt" class="button secondary" type="button" @click="copyInstallPrompt">复制安装／更新提示词</button>
+              <a v-if="installGuide" class="button secondary" :href="fileUrl(installGuide.name)" :download="installGuide.name">下载安装与配置指南</a>
+            </div>
+            <p v-if="copyStatus" class="skill-copy-status" role="status">{{ copyStatus }}</p>
+            <textarea v-if="showPrompt" ref="promptField" class="skill-prompt" :value="prompt" aria-label="安装更新提示词" rows="7" readonly />
+          </section>
+        </template>
+        <div v-if="selectedFiles.length" ref="downloadList" class="skill-downloads" tabindex="-1">
           <h3>下载技能包</h3>
-          <p>需全部下载：{{ downloadsFor(selected).length > 1 ? "包含所需依赖，" : "" }}按安装指南放入桌面智能体的技能目录。</p>
-          <ul><li v-for="file in downloadsFor(selected)" :key="file.name"><a :href="fileUrl(file.name)" :download="file.name">{{ file.name }}</a><small class="skill-file-digest">{{ sizeLabel(file.size) }} · SHA-256 {{ file.sha256 }}</small></li></ul>
-          <div class="skill-release-links"><a v-for="file in documents" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.label }}</a></div>
+          <p v-if="selectedFiles.length > 1">请一并下载所列依赖。</p>
+          <ul><li v-for="file in selectedFiles" :key="file.name"><a class="button secondary" :href="fileUrl(file.name)" :download="file.name">下载 {{ file.name }}</a><small class="skill-file-digest">{{ packageVersion(file) ? `${packageVersion(file)} · ` : "" }}{{ sizeLabel(file.size) }} · SHA-256 {{ file.sha256 }}</small></li></ul>
+          <div class="skill-release-links"><a v-for="file in documents.filter((item) => item !== installGuide)" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.label }}</a></div>
         </div>
         <div v-else class="skill-notice">{{ releaseNote || "当前版本没有包含这个条目的技能包。" }}</div>
       </article>
@@ -127,13 +184,17 @@ onMounted(load);
 .skill-detail dl > div { min-width: 150px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .skill-detail dt { color: var(--muted); font-size: 11px; }
 .skill-detail dd { margin: 5px 0 0; overflow-wrap: anywhere; }
-.skill-release { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.skill-release p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.skill-release { margin-bottom: 22px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.skill-release summary { color: var(--muted-strong); cursor: pointer; }
+.skill-release p { margin: 10px 0; color: var(--muted); font-size: 12px; }
 .skill-release-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.skill-badge { margin-left: 8px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted-strong); font-size: 11px; }
 .skill-release-note { margin: 0 0 18px; color: var(--muted); font-size: 12px; }
+.skill-local { margin: 24px 0; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.skill-local h3 { margin: 0 0 12px; font-size: 16px; }
+.skill-local p { margin: 10px 0; font-size: 13px; overflow-wrap: anywhere; }
+.skill-prompt { width: 100%; resize: vertical; margin-top: 10px; padding: 10px; color: var(--paper); background: var(--surface, #111b15); border: 1px solid var(--line); border-radius: 8px; }
 .skill-downloads { margin-top: 8px; }.skill-downloads h3 { margin: 0; font-size: 15px; }.skill-downloads > p { font-size: 12px; }
-.skill-downloads ul { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.skill-downloads ul { margin: 12px 0 16px; padding: 0; list-style: none; display: grid; gap: 8px; }
 .skill-downloads li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .skill-downloads li a { color: var(--green); overflow-wrap: anywhere; }.skill-downloads li small { color: var(--muted); font-size: 11px; }
 .skill-file-digest { min-width: 0; max-width: 100%; overflow-wrap: anywhere; user-select: text; }

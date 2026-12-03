@@ -1,4 +1,6 @@
 <script setup>
+import { useUpdateSpecialist } from "../composables/useUpdateSpecialist";
+import UpdateSpecialistStatus from "../components/UpdateSpecialistStatus.vue";
 import { computed, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
@@ -7,6 +9,7 @@ import { navigate } from "../router";
 import { formatSize, formatTime, kindLabel, listingMissing, packagesFor, sourceLabel, visibilityLabel } from "../utils/skillOps.js";
 
 const props = defineProps({ path: String });
+const specialist = useUpdateSpecialist("skill");
 const emit = defineEmits(["toast"]);
 const entryId = computed(() => {
   try { return decodeURIComponent(props.path.split("/").filter(Boolean)[2] || ""); }
@@ -69,7 +72,10 @@ const save = async (visibility) => {
   conflict.value = false;
   const id = record.value.entryId;
   try {
-    const updated = await controlApi.patchManagedSkill(id, { ...form.value, sortOrder: Number(form.value.sortOrder), visibility: visibility || form.value.visibility }, record.value.revision);
+    const patch = { ...form.value, sortOrder: Number(form.value.sortOrder), visibility: visibility || form.value.visibility };
+    const revision = record.value.revision;
+    const updated = await specialist.run("skill.editorial", id, { expectedRevision: revision, patch },
+      () => controlApi.patchManagedSkill(id, patch, revision));
     record.value = updated;
     form.value = editable(updated);
     await loadSupplementary(id);
@@ -87,6 +93,7 @@ const save = async (visibility) => {
   <div class="page detail-workspace-page">
     <button class="back-button" @click="navigate('/ops/skills')"><AppIcon name="arrow" :size="16" />返回技能发布</button>
     <p v-if="loading && !record">正在加载技能资料…</p>
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p><p v-if="record && !conflict">已填写内容仍保留，请检查后重新保存。</p></div><button v-if="!record || conflict" class="button secondary" @click="load">重新加载</button></section>
     <template v-if="record && form">
       <section class="detail-command-bar internal-detail">

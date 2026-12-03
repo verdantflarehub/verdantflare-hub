@@ -1,4 +1,6 @@
 <script setup>
+import { useUpdateSpecialist } from "../composables/useUpdateSpecialist";
+import UpdateSpecialistStatus from "../components/UpdateSpecialistStatus.vue";
 import { computed, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
@@ -9,6 +11,7 @@ import { formatYuan, parseCNYFen } from "../utils/quota";
 import { useModal } from "../composables/useModal";
 
 const props = defineProps({ path: String });
+const specialist = useUpdateSpecialist("entitlement");
 const emit = defineEmits(["toast", "context-change"]);
 const organizationId = computed(() => props.path.split("/").filter(Boolean).at(-1));
 const record = ref(null);
@@ -140,10 +143,29 @@ const save = async (status = form.value.status) => {
   saving.value = true;
   error.value = "";
   try {
-    record.value = await controlApi.updateManagedOrganization(organizationId.value, {
-      ...form.value,
-      status,
-      expectedEntitlementVersion: record.value.organization.entitlementVersion,
+    const targetId = organizationId.value;
+    const before = new Set(record.value.appIds);
+    const requested = new Set(form.value.appIds);
+    let revision = record.value.organization.entitlementVersion;
+    const entitlementChanges = entitlementsDirty.value && await specialist.isEnforced();
+    for (const id of entitlementChanges ? new Set([...before, ...requested]) : []) {
+      if (before.has(id) === requested.has(id)) continue;
+      const app = record.value.apps.find((item) => item.id === id);
+      if (!app) throw new Error("应用授权范围已变化，请刷新后再操作");
+      const result = await specialist.run("app.entitlement", id, {
+        expectedRevision: app.revision, organizationId: targetId,
+        expectedEntitlementVersion: revision, grant: requested.has(id),
+      });
+      revision = result.entitlementVersion;
+      if (result.granted) before.add(id);
+      else before.delete(id);
+      record.value = {
+        ...record.value, appIds: [...before],
+        organization: { ...record.value.organization, entitlementVersion: revision },
+      };
+    }
+    record.value = await controlApi.updateManagedOrganization(targetId, {
+      ...form.value, status, expectedEntitlementVersion: revision,
     });
     form.value = organizationForm(record.value.organization, record.value.appIds);
     emit("context-change");
@@ -257,6 +279,7 @@ const saveMember = async () => {
   <div class="page detail-workspace-page">
     <button class="back-button" @click="navigate('/ops/organizations')"><AppIcon name="arrow" :size="16" />返回客户组织</button>
     <p v-if="loading">正在加载客户组织…</p>
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
     <section v-if="error" class="ops-note"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" @click="load">重新加载</button></section>
     <template v-if="record && form">
       <section class="detail-command-bar internal-detail">

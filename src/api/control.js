@@ -21,6 +21,8 @@ const request = async (path, options = {}) => {
     const error = new Error(body?.message || body?.error?.message || `Control API ${response.status}`);
     error.code = body?.code || body?.error?.code;
     error.status = response.status;
+    error.taskId = body?.taskId;
+    error.stage = body?.stage;
     throw error;
   }
   return body;
@@ -30,6 +32,10 @@ export const getCenterContext = () => request("/context");
 
 export const controlApi = {
   getCenterContext,
+  updateSpecialistStatus: () => request("/ops/update-specialists"),
+  runUpdateSpecialist: (kind, input) => request(`/ops/update-specialists/${encodeURIComponent(kind)}`, { method: "POST", body: JSON.stringify(input) }),
+  resumeUpdateSpecialist: (kind, taskId) => request(`/ops/update-specialists/${encodeURIComponent(kind)}/${encodeURIComponent(taskId)}`, { method: "POST", body: "{}" }),
+  modelGatewaySnapshot: (modelId) => request(`/ops/model-gateway-snapshot?${new URLSearchParams({ modelId })}`),
   assetPublishing: (operation, payload = {}) => request(`/ops/v2/assets/${encodeURIComponent(operation)}`, { method: "POST", body: JSON.stringify(payload) }),
   assetPreviewUrl: (id, role) => `${controlBase}/ops/v2/assets/${encodeURIComponent(id)}/preview/${role}`,
   uploadAsset: async (url, file, mime = file.type) => {

@@ -19,7 +19,7 @@ test("the skill release page has no manual upload and issues skill tokens", () =
   assert.doesNotMatch(view, /type="file"|uploadSkillRelease|上传发行包/);
   assert.doesNotMatch(api, /uploadSkillRelease/);
   assert.match(view, /<McpTokensModal v-model="showMcpTokens" purpose="skill_publish"/);
-  assert.match(view, /publishSkillRelease\(release\.releaseId, release\.archiveSha256\)/);
+  assert.match(view, /specialist\.run\("skill\.publish", release\.releaseId, \{\s*archiveSha256: release\.archiveSha256,\s*currentReleaseId: currentReleaseId\.value/);
 });
 
 test("skill tool check keeps only skill publishing tools", async () => {
@@ -43,6 +43,6 @@ test("skill publishing pages follow the app publishing layout", () => {
   assert.match(app, /path\.startsWith\("\/ops\/skills\/"\) && canManageSkills\.value\) return \{ component: SkillDetailView/);
   assert.match(detail, /第一步 · 技能目录资料/);
   assert.match(detail, /第二步 · 技能发行/);
-  assert.match(detail, /patchManagedSkill\(id, .*record\.value\.revision\)/);
+  assert.match(detail, /specialist\.run\("skill\.editorial", id, \{ expectedRevision: revision,/);
   assert.doesNotMatch(detail, /type="file"|publishSkillRelease/);
 });

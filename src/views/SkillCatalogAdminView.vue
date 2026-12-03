@@ -1,4 +1,6 @@
 <script setup>
+import { useUpdateSpecialist } from "../composables/useUpdateSpecialist";
+import UpdateSpecialistStatus from "../components/UpdateSpecialistStatus.vue";
 import { computed, onMounted, ref } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
@@ -9,6 +11,7 @@ import { navigate } from "../router";
 import { useModal } from "../composables/useModal";
 import { formatSize, formatTime, kindLabel, packagesFor, releaseStatusLabel, sourceLabel, visibilityLabel } from "../utils/skillOps.js";
 
+const specialist = useUpdateSpecialist("skill");
 const emit = defineEmits(["toast"]);
 const entries = ref([]);
 const releases = ref([]);
@@ -59,13 +62,18 @@ const runRelease = async (action, message) => {
   catch (cause) { releaseError.value = cause instanceof Error ? cause.message : "操作失败"; }
   finally { releaseBusy.value = false; }
 };
-const publishRelease = (release) => {
-  if (window.confirm(`发布 ${release.releaseId}？发布后所有组织成员都能在技能市场下载这一版。`)) runRelease(() => controlApi.publishSkillRelease(release.releaseId, release.archiveSha256), `已发布 ${release.releaseId}`);
-};
-const withdrawRelease = (release) => {
-  const reason = window.prompt(`撤回 ${release.releaseId}？撤回后不能再下载，也不能重新发布。请填写撤回原因：`);
-  if (reason !== null) runRelease(() => controlApi.withdrawSkillRelease(release.releaseId, release.archiveSha256, reason.trim()), `已撤回 ${release.releaseId}`);
-};
+const withdrawReasons = ref({});
+const removedSkills = ref({});
+const publishRelease = (release) => runRelease(() => specialist.run("skill.publish", release.releaseId, {
+  archiveSha256: release.archiveSha256,
+  currentReleaseId: currentReleaseId.value,
+  removedSkillIds: (removedSkills.value[release.releaseId] || "").split(/[、,，\s]+/).filter(Boolean),
+}, () => controlApi.publishSkillRelease(release.releaseId, release.archiveSha256)), `已发布 ${release.releaseId}`);
+const withdrawRelease = (release) => runRelease(() => specialist.run("skill.withdraw", release.releaseId, {
+  archiveSha256: release.archiveSha256,
+  currentReleaseId: currentReleaseId.value,
+  reason: withdrawReasons.value[release.releaseId]?.trim(),
+}, () => controlApi.withdrawSkillRelease(release.releaseId, release.archiveSha256, withdrawReasons.value[release.releaseId].trim())), `已撤回 ${release.releaseId}`);
 const packageCount = (release) => release.files.filter((file) => file.kind === "package").length;
 const guideCount = (release) => release.files.filter((file) => file.kind === "guide").length;
 const releaseSize = (release) => formatSize(release.files.reduce((sum, file) => sum + (file.size || 0), 0));
@@ -110,6 +118,7 @@ const create = async () => {
 <template>
   <div class="page ops-page">
     <header class="page-header"><div><span class="page-overline internal-overline">INTERNAL · SKILL OPERATIONS</span><h1>技能目录</h1><p>管理 Control 中的技能资料、技能发行与成员可下载的当前版本。</p></div><div class="detail-command-actions"><button class="button secondary" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />技能发布 MCP 令牌</button><button class="button primary" @click="openCreate"><AppIcon name="plus" :size="17" />新建技能资料</button></div></header>
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" @click="load">重新加载</button></section>
 
     <section class="metric-grid compact"><MetricCard label="技能条目" :value="String(entries.length)" :detail="`单技能 ${entries.filter((entry) => entry.kind !== 'bundle').length} · 能力组合 ${entries.filter((entry) => entry.kind === 'bundle').length}`" icon="playground" tone="mint" /><MetricCard label="已列出" :value="String(entries.filter((entry) => entry.visibility === 'listed').length)" detail="成员可在技能市场看到" icon="market" tone="blue" /><MetricCard label="当前发行" :value="currentReleaseId || '未发布'" :detail="currentReleaseId ? '成员下载的就是这一版' : '等待 MCP 登记并发布'" icon="release" tone="coral" /></section>
@@ -128,11 +137,13 @@ const create = async () => {
           <div class="detail-command-actions">
             <StatusBadge :label="release.releaseId === currentReleaseId ? '当前发布' : releaseStatusLabel(release.status)" />
             <button v-if="release.status === 'candidate'" class="button primary" :disabled="releaseBusy || !release.source" :title="release.source ? '' : '没有来源回执，不能发布'" @click="publishRelease(release)">{{ releaseBusy ? '处理中…' : '发布为当前发行' }}</button>
-            <button v-if="release.status === 'published'" class="button secondary" :disabled="releaseBusy" @click="withdrawRelease(release)">撤回</button>
+            <button v-if="release.status === 'published'" class="button secondary" :disabled="releaseBusy || (withdrawReasons[release.releaseId]?.trim().length || 0) < 2" @click="withdrawRelease(release)">撤回</button>
           </div>
         </div>
         <p>来源：<span :title="release.source ? `${release.source.repository} ${release.source.tag} ${release.source.commit}` : ''">{{ sourceLabel(release) }}</span><template v-if="release.source"> · 标签 <code>{{ release.source.tag }}</code></template></p>
         <p>发行包 SHA-256：<code>{{ release.archiveSha256 }}</code></p>
+        <label v-if="release.status === 'published'" class="form-field"><span>撤回原因</span><input v-model.trim="withdrawReasons[release.releaseId]" maxlength="200" /></label>
+        <label v-if="release.status === 'candidate'" class="form-field"><span>本次明确移除的技能 ID（可选）</span><input v-model.trim="removedSkills[release.releaseId]" placeholder="多个 ID 用逗号分隔" /></label>
         <p>登记 {{ formatTime(release.createdAt) }}<template v-if="release.publishedAt"> · 发布 {{ formatTime(release.publishedAt) }}</template><template v-if="release.withdrawnAt"> · 撤回 {{ formatTime(release.withdrawnAt) }}</template></p>
       </div>
     </section>

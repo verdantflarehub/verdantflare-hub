@@ -1,4 +1,6 @@
 <script setup>
+import { useUpdateSpecialist } from "../composables/useUpdateSpecialist";
+import UpdateSpecialistStatus from "../components/UpdateSpecialistStatus.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
@@ -6,6 +8,7 @@ import McpTokensModal from "../components/McpTokensModal.vue";
 import { navigate } from "../router";
 
 const props = defineProps({ path: { type: String, required: true } });
+const specialist = useUpdateSpecialist("model");
 const emit = defineEmits(["toast"]);
 const models = ref([]);
 const gatewayModels = ref([]);
@@ -111,9 +114,14 @@ const save = async () => {
       experienceMode: draft.value.publicVisible ? draft.value.experienceMode : "",
       categories: categoriesText.value.split(/[、,，]/).map((item) => item.trim()).filter(Boolean),
     };
+    const current = models.value.find((model) => model.id === routeId.value);
     const result = isNew.value
       ? await controlApi.createManagedModel(payload)
-      : await controlApi.updateManagedModel(routeId.value, payload);
+      : current.publicVisible && !payload.publicVisible
+        ? await specialist.run("model.unpublish", routeId.value, { expectedRevision: current.revision },
+          () => controlApi.updateManagedModel(routeId.value, payload))
+        : await specialist.run("model.editorial", routeId.value, { expectedRevision: current.revision, model: payload },
+          () => controlApi.updateManagedModel(routeId.value, payload));
     emit("toast", result.experienceMode === "chat" ? "模型已上架并开放文本体验"
       : result.publicVisible ? "模型已上架，在线体验关闭" : "模型草稿已保存，WWW 不会展示");
     if (isNew.value) navigate(`/ops/models/${encodeURIComponent(result.id)}`);
@@ -122,6 +130,65 @@ const save = async () => {
     error.value = cause instanceof Error ? cause.message : "模型保存失败";
   } finally { saving.value = false; }
 };
+const gatewayConfig = ref(null);
+const routeChannelId = ref("");
+const routeForm = ref(null);
+const billingMode = ref("tiered_expr");
+const billingExpr = ref("");
+const priceUsd = ref("");
+const gatewayConfigLoading = ref(false);
+
+const readGatewayConfig = async () => {
+  const id = routeId.value;
+  if (!id || gatewayConfigLoading.value) return;
+  gatewayConfigLoading.value = true;
+  error.value = "";
+  try {
+    const data = await controlApi.modelGatewaySnapshot(id);
+    if (routeId.value !== id) return;
+    gatewayConfig.value = data;
+    const pricing = data.pricing || {};
+    billingMode.value = pricing.billingMode === "tiered_expr" ? "tiered_expr" : "per_call";
+    billingExpr.value = pricing.billingExpr || "";
+    priceUsd.value = pricing.modelPrice ?? "";
+    routeChannelId.value = (data.channels || []).find((channel) => channel.id === routeChannelId.value)?.id || "";
+    loadRouteForm();
+  } catch (cause) {
+    if (routeId.value === id) error.value = cause.message;
+  } finally {
+    gatewayConfigLoading.value = false;
+  }
+};
+
+function loadRouteForm() {
+  const channel = gatewayConfig.value?.channels.find((item) => item.id === routeChannelId.value);
+  routeForm.value = channel ? {
+    channelId: channel.id, name: channel.name, upstreamModelId: channel.upstreamModel,
+    priority: channel.priority, weight: channel.weight,
+  } : null;
+}
+
+const runGatewayUpdate = async (operation, candidate) => {
+  if (!gatewayConfig.value || specialist.busy.value) return;
+  error.value = "";
+  try {
+    await specialist.run(operation, routeId.value, { ...candidate, expectedGatewayRevision: gatewayConfig.value.revision });
+    emit("toast", "已核对网关实际配置");
+    await readGatewayConfig();
+  } catch (cause) {
+    error.value = cause.message;
+  }
+};
+
+const saveBilling = () => runGatewayUpdate("model.billing", billingMode.value === "tiered_expr"
+  ? { mode: "tiered_expr", billingExpr: billingExpr.value }
+  : { mode: "per_call", priceUsd: Number(priceUsd.value) });
+
+watch(routeId, () => {
+  gatewayConfig.value = null;
+  routeChannelId.value = "";
+  routeForm.value = null;
+});
 onMounted(load);
 </script>
 
@@ -139,6 +206,7 @@ onMounted(load);
       <div v-else-if="!isDetail" class="detail-command-actions"><button class="button secondary" type="button" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />MCP 访问令牌</button><button class="button primary" type="button" @click="navigate('/ops/models/new')"><AppIcon name="plus" :size="17" />新建草稿</button></div>
     </header>
 
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(async () => { await load(); if (gatewayConfig) await readGatewayConfig(); })" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" type="button" @click="load">重新加载</button></section>
     <section v-if="gatewayError" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>网关目录不可用</strong><p>{{ gatewayError }}。可编辑草稿，暂不能上架；请检查 Control 的网关凭据。</p></div><button class="button secondary" type="button" @click="loadGateway">重新核验</button></section>
 
@@ -199,12 +267,42 @@ onMounted(load);
           <label class="form-field"><span>WWW / Hub 状态</span><select v-model="draft.publicVisible" :disabled="isNew"><option :value="false">草稿，不公开</option><option :value="true" :disabled="!draft.publicVisible || gatewayLoading || !!gatewayError || !gatewayModels.includes(draft.id)">已公开（新上架请使用 MCP）</option></select></label>
           <label class="form-field"><span>Hub 在线体验</span><select v-model="draft.experienceMode" :disabled="isNew || !draft.publicVisible || gatewayLoading || !!gatewayError || !gatewayModels.includes(draft.id)"><option value="">关闭体验</option><option value="chat">开放文本对话体验（真实计费）</option></select></label>
         </div>
-        <p class="model-admin-help">这里可保存草稿或将已公开模型下架；从草稿公开必须使用模型上架 MCP 的 publish 工具。仅为支持 OpenAI Chat Completions 的已公开文本模型开启在线体验；每次调用使用组织真实 API 额度。</p>
+        <p class="model-admin-help">这里可保存草稿或将已公开模型下架；由模型更新专员处理公开和撤回。仅为支持 OpenAI Chat Completions 的已公开文本模型开启在线体验；每次调用使用组织真实 API 额度。</p>
         <p v-if="draft.id && !gatewayLoading && !gatewayError && !gatewayModels.includes(draft.id)" class="ops-note">该模型未出现在当前网关 Token 的模型列表；上架前请确认渠道、分组与计费配置。</p>
       </section>
       <div class="model-detail-actions"><button class="button secondary" type="button" @click="navigate('/ops/models')">返回列表</button><button class="button primary" type="submit" :disabled="saving || uploadingIcon || !canSave">{{ saving ? "正在保存…" : "保存模型资料" }}</button></div>
     </form>
     <p v-else-if="isDetail && loading">正在读取模型资料…</p>
+    <section v-if="isDetail && !isNew && draft" class="content-panel model-gateway-panel">
+      <div class="section-heading">
+        <div><h2>网关路由与计费</h2><p>更新专员将校验当前网关修订，并在写入后回读实际配置。</p></div>
+        <button class="button secondary" type="button" :disabled="gatewayConfigLoading || specialist.busy.value" @click="readGatewayConfig()">读取网关配置</button>
+      </div>
+      <template v-if="gatewayConfig">
+        <div class="two-column-form">
+          <label class="form-field"><span>专用内部渠道</span><select v-model="routeChannelId" @change="loadRouteForm">
+            <option value="">选择渠道</option>
+            <option v-for="channel in gatewayConfig.channels.filter(item => item.groups?.length === 1 && item.groups[0] === 'center-internal')" :key="channel.id" :value="channel.id">{{ channel.name }}</option>
+          </select></label>
+          <template v-if="routeForm">
+            <label class="form-field"><span>渠道名称</span><input v-model.trim="routeForm.name" /></label>
+            <label class="form-field"><span>上游模型 ID</span><input v-model.trim="routeForm.upstreamModelId" /></label>
+            <label class="form-field"><span>权重</span><input v-model.number="routeForm.weight" type="number" min="1" max="100" /></label>
+            <label class="form-field"><span>优先级</span><input v-model.number="routeForm.priority" type="number" min="0" max="100" /></label>
+          </template>
+        </div>
+        <div v-if="routeForm" class="detail-command-actions">
+          <button class="button secondary" type="button" :disabled="specialist.busy.value" @click="runGatewayUpdate('model.disable', { channelId: routeForm.channelId })">停用渠道</button>
+          <button class="button primary" type="button" :disabled="specialist.busy.value" @click="runGatewayUpdate('model.channel', routeForm)">保存路由</button>
+        </div>
+        <div class="two-column-form">
+          <label class="form-field"><span>计费模式</span><select v-model="billingMode"><option value="tiered_expr">阶梯表达式</option><option value="per_call">按次收费</option></select></label>
+          <label v-if="billingMode === 'tiered_expr'" class="form-field"><span>计费表达式</span><input v-model.trim="billingExpr" /></label>
+          <label v-else class="form-field"><span>每次费用（美元）</span><input v-model.number="priceUsd" type="number" min="0" step="any" /></label>
+        </div>
+        <div class="detail-command-actions"><button class="button primary" type="button" :disabled="specialist.busy.value || (billingMode === 'tiered_expr' ? !billingExpr : !(priceUsd > 0))" @click="saveBilling">保存计费</button></div>
+      </template>
+    </section>
     <McpTokensModal v-model="showMcpTokens" purpose="model_publish" @toast="(message) => emit('toast', message)" />
   </div>
 </template>

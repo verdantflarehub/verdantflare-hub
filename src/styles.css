@@ -495,7 +495,9 @@ dialog.modal-backdrop::backdrop { background: transparent; }
 .model-admin-state::before { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: currentColor; content: ""; }
 .model-admin-state.positive { color: var(--green); }
 .model-admin-open { display: flex; align-items: center; gap: 4px; color: var(--green); white-space: nowrap; }
-.model-detail-form { width: 100%; max-width: 980px; display: grid; gap: 18px; }
+.model-detail-form, .model-gateway-panel { width: 100%; max-width: 980px; }
+.model-detail-form { display: grid; gap: 18px; }
+.model-gateway-panel { margin-top: 18px; }
 .model-detail-form .section-heading { margin-bottom: 22px; }
 .model-detail-form .two-column-form { margin-bottom: 0; }
 .model-detail-form .two-column-form + .form-field { margin-top: 16px; }

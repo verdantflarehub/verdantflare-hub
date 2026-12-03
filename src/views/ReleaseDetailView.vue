@@ -1,4 +1,6 @@
 <script setup>
+import { useUpdateSpecialist } from "../composables/useUpdateSpecialist";
+import UpdateSpecialistStatus from "../components/UpdateSpecialistStatus.vue";
 import { computed, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
@@ -13,6 +15,7 @@ import {
 } from "../utils/marketReleaseV2";
 
 const props = defineProps({ path: String });
+const specialist = useUpdateSpecialist("app");
 const emit = defineEmits(["toast"]);
 const appId = computed(() => props.path.split("/").filter(Boolean)[2]);
 const record = ref(null);
@@ -239,7 +242,8 @@ const registerOciVersion = async () => {
   }
   ociSaving.value = true;
   try {
-    const created = await controlApi.createOCIAppVersion(appId.value, payload);
+    const created = await specialist.run("app.register", appId.value, { expectedRevision: record.value.app.revision, version: payload },
+      () => controlApi.createOCIAppVersion(appId.value, payload));
     await loadVersions();
     ociForm.value.version = "";
     ociForm.value.chartVersion = "";
@@ -260,7 +264,11 @@ const selectReleaseVersion = async (targetVersion) => {
   releaseSelecting.value = true;
   ociError.value = "";
   try {
-    await controlApi.selectAppRelease(appId.value, targetVersion, record.value.app.revision);
+    const version = ociVersions.value.find((item) => item.version === targetVersion);
+    await specialist.run("app.release", appId.value, {
+      expectedRevision: record.value.app.revision, version: targetVersion || "",
+      manifestDigest: version?.chart?.manifestDigest, packageDigest: version?.chart?.packageDigest,
+    }, () => controlApi.selectAppRelease(appId.value, targetVersion, record.value.app.revision));
     record.value = await controlApi.getManagedApp(appId.value);
     form.value = { ...record.value.app, showcase: { screenshots: [], highlights: [], permissions: [], ...record.value.app.showcase } };
     emit("toast", targetVersion ? `已将 ${targetVersion} 设为当前发布版本并写入 apps.yaml` : "已取消可安装版本发布，应用降为仅目录展示");
@@ -287,7 +295,7 @@ const createVersion = async () => {
   }
   versionSaving.value = true;
   try {
-    const result = await controlApi.createAppVersion(appId.value, {
+    const version = {
       version: versionForm.value.version.trim(),
       upstreamVersion: versionForm.value.upstreamVersion.trim(),
       publisher: versionForm.value.publisher.trim(),
@@ -296,7 +304,9 @@ const createVersion = async () => {
       licenseId: versionForm.value.licenseId.trim(),
       licenseUrl: versionForm.value.licenseUrl.trim(),
       manifest, dependencies, permissions,
-    });
+    };
+    const result = await specialist.run("app.candidate", appId.value, { expectedRevision: record.value.app.revision, version },
+      () => controlApi.createAppVersion(appId.value, version));
     await loadVersions();
     form.value.version = result.version;
     grantForm.value.version = result.version;
@@ -314,12 +324,18 @@ const createGrant = async () => {
   grantsError.value = "";
   grantSaving.value = true;
   try {
-    await controlApi.createStationTestGrant(appId.value, grantForm.value.version, {
-      stationId: grantForm.value.stationId.trim().toLowerCase(),
+    const stationId = grantForm.value.stationId.trim().toLowerCase();
+    const version = grantForm.value.version;
+    const existing = grants.value.find((item) => item.stationId === stationId && item.version === version);
+    const grant = {
+      stationId,
       organizationId: "org_verdantflare",
       certificateSha256: grantForm.value.certificateSha256.trim().toLowerCase(),
       expiresAt: new Date(grantForm.value.expiresAt).toISOString(),
-    });
+    };
+    await specialist.run("app.station_grant", appId.value, {
+      expectedRevision: record.value.app.revision, expectedGrantRevision: existing?.revision || 0, version, grant,
+    }, () => controlApi.createStationTestGrant(appId.value, version, grant));
     grantForm.value.stationId = "";
     grantForm.value.certificateSha256 = "";
     await loadGrants();
@@ -334,7 +350,10 @@ const revokeGrant = async (grant) => {
   grantsError.value = "";
   grantSaving.value = true;
   try {
-    await controlApi.revokeStationTestGrant(appId.value, grant.version, grant.stationId);
+    await specialist.run("app.station_revoke", appId.value, {
+      expectedRevision: record.value.app.revision, expectedGrantRevision: grant.revision, version: grant.version,
+      grant: { stationId: grant.stationId },
+    }, () => controlApi.revokeStationTestGrant(appId.value, grant.version, grant.stationId));
     await loadGrants();
     emit("toast", "设备候选清单授权已撤销");
   } catch (cause) {
@@ -346,11 +365,11 @@ const revokeGrant = async (grant) => {
 
 const retireFromList = async () => {
   if (saving.value || record.value?.app.enabled || !record.value?.app.publishedVersion) return;
-  if (!window.confirm("将已停用应用移出当前发布列表？历史版本与发行记录仍可按应用 ID 回读。")) return;
   saving.value = true;
   error.value = "";
   try {
-    await controlApi.patchManagedAppV2(appId.value, { visibility: "hidden", publicVisible: false }, record.value.app.revision);
+    await specialist.run("app.editorial", appId.value, { expectedRevision: record.value.app.revision, patch: { visibility: "hidden", publicVisible: false } },
+      () => controlApi.patchManagedAppV2(appId.value, { visibility: "hidden", publicVisible: false }, record.value.app.revision));
     emit("toast", "应用已移出当前发布列表，历史记录已保留");
     navigate("/ops/apps");
   } catch (cause) {
@@ -373,7 +392,7 @@ const save = async (channel = form.value.channel) => {
   saving.value = true;
   error.value = "";
   try {
-    record.value = await controlApi.updateManagedApp(appId.value, {
+    const patch = {
       name: form.value.name,
       groupId: form.value.groupId || "",
       sortOrder: Number(form.value.sortOrder ?? 1000),
@@ -400,7 +419,9 @@ const save = async (channel = form.value.channel) => {
         highlights: lines(highlightsText.value),
         permissions: lines(permissionsText.value),
       },
-    });
+    };
+    record.value = await specialist.run("app.legacy_editorial", appId.value, { expectedRevision: record.value.app.revision, patch },
+      () => controlApi.updateManagedApp(appId.value, patch));
     form.value = { ...record.value.app, showcase: { screenshots: [], highlights: [], permissions: [], ...record.value.app.showcase } };
     emit("toast", channel === "Listed" ? "应用已上架 Hub 目录" : channel === "Stable" ? "应用发布状态已更新" : "应用目录资料已保存");
   } catch (cause) {
@@ -415,6 +436,7 @@ const save = async (channel = form.value.channel) => {
   <div class="page detail-workspace-page">
     <button class="back-button" @click="navigate('/ops/apps')"><AppIcon name="arrow" :size="16" />返回应用发布</button>
     <p v-if="loading">正在加载应用发布资料…</p>
+    <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume(load)" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p><p v-if="record">已填写内容仍保留，请检查后重新保存。</p></div><button v-if="!record" class="button secondary" @click="load">重新加载</button></section>
     <template v-if="record && form">
       <section class="detail-command-bar internal-detail">

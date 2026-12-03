@@ -166,6 +166,18 @@ def main() -> int:
               and echo["path"] == "/api/control/mcp/credentials/h1" and echo["cookie"] == "" and echo["subject"] == "")
         status, _, _ = call("PUT", "/api/control/mcp/credentials/h1", b"k" * 4096, {"Authorization": "Bearer t"})
         check("credential upload over 2k is 413", status == 413)
+
+        task_upload = "/api/control/mcp/update-specialists/cupt_" + "a" * 32 + "/credentials/vfcred_" + "b" * 43
+        status, _, echo = call("PUT", task_upload, b"k" * 16, {**spoof, "Authorization": "Bearer t", "X-Forwarded-Proto": "https"})
+        check("task credential passes without Login and strips subject", status == 200
+              and echo["path"] == task_upload and echo["cookie"] == "" and echo["subject"] == ""
+              and echo["authorization"] == "Bearer t")
+        status, _, echo = call("PUT", task_upload, b"k" * 16, {**session, **spoof, "Authorization": "Bearer t"})
+        check("task credential strips any supplied Login cookie", status == 200 and echo["cookie"] == "")
+        status, _, _ = call("PUT", task_upload, b"k" * 2049, {"Authorization": "Bearer t"})
+        check("task credential upload still has a 2k limit", status == 413)
+        status, _, _ = call("GET", task_upload, b"", {"Authorization": "Bearer t"})
+        check("task credential only allows PUT", status == 403)
         status, _, echo = call("GET", "/api/control/station/v2/catalog", headers={**session, **spoof, "Authorization": "Bearer s"})
         check("station/v2 clears subject, keeps Cookie and X-Forwarded-For", status == 200 and echo["subject"] == ""
               and echo["cookie"] == SESSION and echo["authorization"] == "Bearer s" and echo["forwardedFor"] != "")

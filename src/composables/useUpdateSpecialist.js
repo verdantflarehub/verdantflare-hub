@@ -4,7 +4,7 @@ import { controlApi, controlBase } from "../api/control";
 export const updateSpecialistScope = Symbol("updateSpecialistScope");
 const requestIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const taskIdPattern = /^cupt_[a-f0-9]{32}$/;
-const taskStages = new Set(["baseline", "candidate", "ready", "applied", "verified"]);
+const taskStages = new Set(["baseline", "candidate", "ready", "applied", "verified", "aborted"]);
 
 export function useUpdateSpecialist(kind, refresh) {
   const scope = inject(updateSpecialistScope, null)?.value;
@@ -36,6 +36,12 @@ export function useUpdateSpecialist(kind, refresh) {
 
   function markFailure(error) {
     failure.value = error.message;
+    if (error.code === "update_task_aborted" || error.stage === "aborted") {
+      task.value = { ...task.value, ...(taskIdPattern.test(error.taskId) ? { taskId: error.taskId } : {}), stage: "aborted" };
+      clear();
+      retryable.value = false;
+      return;
+    }
     const reportedTask = taskIdPattern.test(error.taskId);
     if (reportedTask) task.value = { taskId: error.taskId, stage: error.stage };
     retryable.value = !error.status || error.status >= 500 || [408, 429].includes(error.status)
@@ -57,6 +63,10 @@ export function useUpdateSpecialist(kind, refresh) {
       retryable.value = true;
     } else {
       task.value = result;
+      if (result.stage === "aborted") {
+        clear(); failure.value = "原技能任务已由运维作废，不再执行。请重新回读资料后发起新请求。"; retryable.value = false;
+        return result;
+      }
       failure.value = "";
       retryable.value = result.stage !== "verified";
       if (!retryable.value) clear();
@@ -157,6 +167,7 @@ export function useUpdateSpecialist(kind, refresh) {
     busy.value = true;
     try {
       const original = task.value?.taskId ? task.value : await lookup();
+      if (original?.stage === "aborted") return;
       if (original?.stage === "verified") await refresh();
       else if (original?.taskId || firstInput) {
         await send(firstInput, original?.taskId);

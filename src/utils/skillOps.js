@@ -6,6 +6,44 @@ export const releaseStatusLabel = (value) => ({ candidate: "待发布", publishe
 
 export const kindLabel = (kind) => kind === "bundle" ? "能力组合" : "单技能";
 
+export const skillVersionLabel = (ref) => ref?.packageVersion || (ref?.legacyReleaseId ? `发行批次 ${ref.legacyReleaseId}` : "未发布");
+export const skillVersionKey = (ref) => ref?.packageVersion ? `version:${ref.packageVersion}` : ref?.legacyReleaseId ? `legacy:${ref.legacyReleaseId}` : "";
+
+// A failed selected-version request must never fall back to an old successful
+// release. Check complete server plans and use only the fixed per-package URLs.
+export function skillPlanFiles(plan) {
+  if (plan?.available !== true || !/^[a-f0-9]{64}$/.test(plan.closureSha256 || "") || !Array.isArray(plan.packages) || !plan.packages.length || plan.packages.length > 32) return [];
+  const ids = new Set();
+  const files = [];
+  for (const pkg of plan.packages) {
+    const ref = pkg.ref;
+    if (!ref?.skillId || ids.has(ref.skillId) || Boolean(ref.packageVersion) === Boolean(ref.legacyReleaseId) || !/^[a-f0-9]{64}$/.test(ref.sha256 || "") || !Array.isArray(pkg.files)) return [];
+    ids.add(ref.skillId);
+    const names = new Set();
+    let hasPackage = false;
+    for (const file of pkg.files) {
+      if (!file.name || names.has(file.name) || !/^[a-f0-9]{64}$/.test(file.sha256 || "") || !(file.size > 0)) return [];
+      names.add(file.name);
+      const path = pkg.fileUrls?.[file.name];
+      if (typeof path !== "string" || !path.startsWith("/api/control/market/") || /[?#\\]/.test(path)) return [];
+      let segments;
+      try { segments = path.split("/").map(decodeURIComponent); } catch { return []; }
+      const expected = ref.packageVersion
+        ? ["", "api", "control", "market", "skills", ref.skillId, "versions", ref.packageVersion, "files", file.name]
+        : ["", "api", "control", "market", "skill-releases", ref.legacyReleaseId, "files", file.name];
+      if (JSON.stringify(segments) !== JSON.stringify(expected)) return [];
+      if (file.kind === "package") {
+        if (hasPackage || file.skillId !== ref.skillId || file.sha256 !== ref.sha256) return [];
+        hasPackage = true;
+      }
+      files.push({ ...file, ref, fixedUrl: path, key: `${ref.skillId}:${skillVersionKey(ref)}:${file.name}` });
+    }
+    if (!hasPackage || !names.has("Install.md") || !names.has("USER-SKILLS.md")) return [];
+  }
+  if (plan.root && !plan.packages.some(({ ref }) => ref.skillId === plan.root.skillId && ref.packageVersion === plan.root.packageVersion && ref.legacyReleaseId === plan.root.legacyReleaseId && ref.sha256 === plan.root.sha256)) return [];
+  return files;
+}
+
 export const sourceLabel = (release) => release?.source
   ? `技能仓库 · ${release.source.commit.slice(0, 7)}${release.authentication === "unsigned" ? " · 未签名" : ""}`
   : "无来源回执";

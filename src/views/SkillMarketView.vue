@@ -2,8 +2,9 @@
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import CatalogCard from "../components/CatalogCard.vue";
+import SkillVersionDownloads from "../components/SkillVersionDownloads.vue";
 import { navigate } from "../router";
-import { packagesFor, releaseDocuments } from "../utils/skillOps";
+import { packagesFor, releaseDocuments, skillVersionLabel } from "../utils/skillOps";
 import { buildSkillInstallPrompt, skillHosts } from "../utils/skillInstallGuide";
 
 const props = defineProps({ path: { type: String, required: true } });
@@ -25,11 +26,18 @@ const filtered = computed(() => {
 });
 const release = ref(null);
 const releaseNote = ref("");
+const versioningState = ref("loading");
+const versionPointers = ref([]);
+let distributionGeneration = 0;
+let versionContractSeen = false;
 const documents = computed(() => releaseDocuments(release.value));
 const fileUrl = (name) => controlApi.skillReleaseFileUrl(release.value.releaseId, name);
 const sizeLabel = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-const downloadsFor = (item) => packagesFor(release.value, item);
-const statusFor = (item) => downloadsFor(item).length ? "可下载" : "尚不可下载";
+const downloadsFor = (item) => ["legacy", "prepared"].includes(versioningState.value) ? packagesFor(release.value, item) : [];
+const statusFor = (item) => versioningState.value === "active"
+  ? (versionPointers.value.some((ptr) => ptr.skillId === item.entryId && ptr.current) ? "已发布 · 查看固定版本" : item.kind === "bundle" ? "查看固定基线" : "尚不可下载")
+  : downloadsFor(item).length ? "可下载" : "尚不可下载";
+const cardVersion = (item) => versioningState.value === "active" && item.kind === "skill" ? skillVersionLabel(versionPointers.value.find((ptr) => ptr.skillId === item.entryId)?.current) : "";
 const selectedFiles = computed(() => downloadsFor(selected.value));
 const selectedPackage = computed(() => selected.value?.kind === "skill"
   ? selectedFiles.value.find((file) => file.skillId === selected.value.entryId) : null);
@@ -75,10 +83,28 @@ const loadRelease = async () => {
     releaseNote.value = cause?.status === 403 ? "加入组织后才能下载技能包。" : "技能下载信息暂时无法读取。";
   }
 };
+const loadDistribution = async () => {
+  const generation = ++distributionGeneration;
+  versioningState.value = "loading"; release.value = null; releaseNote.value = ""; versionPointers.value = [];
+  try {
+    let result;
+    try { result = await controlApi.getSkillVersionSummaries(); }
+    catch (cause) { if (cause.status === 404 && !versionContractSeen) result = { versioningState: "legacy", items: [] }; else throw cause; }
+    if (generation !== distributionGeneration) return;
+    if (!["legacy", "prepared", "active"].includes(result?.versioningState) || !Array.isArray(result.items)) throw new Error("技能版本状态响应无效");
+    versioningState.value = result.versioningState; versionPointers.value = result.items;
+    if (result.versioningState === "active") versionContractSeen = true;
+    if (result.versioningState !== "active") await loadRelease();
+  } catch (cause) {
+    if (generation !== distributionGeneration) return;
+    versioningState.value = "error"; release.value = null;
+    releaseNote.value = cause.status === 403 ? "加入组织后才能下载技能包。" : "技能版本信息暂时无法读取；不会改用其他发行。";
+  }
+};
 const load = async () => {
   loading.value = true;
   error.value = "";
-  loadRelease();
+  loadDistribution();
   try {
     const result = await controlApi.listSkills();
     if (!Array.isArray(result?.items)) throw new Error("技能目录响应格式不正确");
@@ -120,6 +146,8 @@ onMounted(load);
           <div v-else-if="selectedFiles.length"><dt>发行批次</dt><dd>{{ release.releaseId }}</dd></div>
           <div><dt>分发状态</dt><dd>{{ statusFor(selected) }}</dd></div>
         </dl>
+        <SkillVersionDownloads v-if="versioningState === 'active'" :key="selected.entryId" :entry="selected" />
+        <template v-else>
         <template v-if="selectedFiles.length">
           <a v-if="selectedFiles.length === 1" class="button primary" :href="fileUrl(selectedFiles[0].name)" :download="selectedFiles[0].name">下载技能包</a>
           <button v-else class="button primary" type="button" @click="showDownloads">查看技能与依赖下载</button>
@@ -146,6 +174,7 @@ onMounted(load);
           <div class="skill-release-links"><a v-for="file in documents.filter((item) => item !== installGuide)" :key="file.name" class="button secondary" :href="fileUrl(file.name)" :download="file.name">{{ file.label }}</a></div>
         </div>
         <div v-else class="skill-notice">{{ releaseNote || "当前版本没有包含这个条目的技能包。" }}</div>
+        </template>
       </article>
       <div v-else class="skills-feedback">该条目未公开或已从目录移除。<button class="button secondary" type="button" @click="navigate('/skills')">返回目录</button></div>
     </template>
@@ -159,7 +188,7 @@ onMounted(load);
       <div v-if="!items.length" class="skills-feedback">暂无已公开的技能资料。运营人员列出目录条目后，这里会自动显示。</div>
       <div v-else-if="!filtered.length" class="skills-feedback">没有匹配的目录条目，请调整搜索条件。</div>
       <div v-else class="catalog-card-grid">
-        <CatalogCard v-for="item in filtered" :key="item.entryId" :title="item.name" :meta="`${item.kind === 'bundle' ? '能力组合' : '单技能'} · ${item.entryId}`" :description="item.summary" icon="playground" :tags="[item.category, item.sample ? '演示资料' : '目录资料']" :status="statusFor(item)" :actions="[{ label: '查看资料', to: `/skills/${encodeURIComponent(item.entryId)}` }]" />
+        <CatalogCard v-for="item in filtered" :key="item.entryId" :title="item.name" :meta="`${item.kind === 'bundle' ? '能力组合' : '单技能'} · ${item.entryId}`" :description="item.summary" icon="playground" :tags="[item.category, cardVersion(item) || (item.sample ? '演示资料' : '目录资料')]" :status="statusFor(item)" :actions="[{ label: '查看资料', to: `/skills/${encodeURIComponent(item.entryId)}` }]" />
       </div>
     </template>
   </div>

@@ -1,7 +1,7 @@
 <script setup>
 defineProps({ task: Object, busy: Boolean, failure: String, retryable: Boolean });
 defineEmits(["resume"]);
-const stages = { baseline: "已登记基线", candidate: "候选已固定", ready: "准入已通过", applied: "已执行，等待回读", verified: "已验证" };
+const stages = { baseline: "已登记基线", candidate: "候选已固定", ready: "准入已通过", applied: "已执行，等待回读", verified: "已验证", aborted: "原技能任务已作废" };
 </script>
 
 <template>

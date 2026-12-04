@@ -27,6 +27,25 @@ const visibleCount = ref(BATCH_SIZE);
 const loadMoreSentinel = ref(null);
 let loadMoreObserver = null;
 
+const getMasonryColCount = () => {
+  if (typeof window === "undefined") return 4;
+  const w = window.innerWidth;
+  if (w <= 560) return 1;
+  if (w <= 900) return 2;
+  if (w <= 1360) return 3;
+  if (w >= 2400) return 6;
+  if (w >= 1880) return 5;
+  return 4;
+};
+
+const masonryColCount = ref(getMasonryColCount());
+const onWindowResize = () => {
+  const next = getMasonryColCount();
+  if (next !== masonryColCount.value) {
+    masonryColCount.value = next;
+  }
+};
+
 const readCachedList = (mt) => {
   try {
     const raw = window.localStorage.getItem(`${LIST_CACHE_PREFIX}${mt}`);
@@ -190,15 +209,14 @@ const siblingNav = computed(() => {
   };
 });
 
-const cardAspectStyle = (item) => {
+const cardAspectRatioValue = (item) => {
   const res = String(item?.resolution || "").trim();
   const rm = /(\d+)\s*[×xX*]\s*(\d+)/.exec(res);
   if (rm) {
     const w = Number(rm[1]);
     const h = Number(rm[2]);
     if (w > 0 && h > 0) {
-      const ratio = Math.max(0.45, Math.min(2.2, w / h));
-      return { aspectRatio: `${ratio.toFixed(3)}` };
+      return Math.max(0.45, Math.min(2.2, w / h));
     }
   }
   const ar = String(item?.aspectRatio || "").trim();
@@ -207,12 +225,30 @@ const cardAspectStyle = (item) => {
     const w = Number(am[1]);
     const h = Number(am[2]);
     if (w > 0 && h > 0) {
-      const ratio = Math.max(0.45, Math.min(2.2, w / h));
-      return { aspectRatio: `${ratio.toFixed(3)}` };
+      return Math.max(0.45, Math.min(2.2, w / h));
     }
   }
-  return { aspectRatio: "0.75" };
+  return 0.75;
 };
+
+const cardAspectStyle = (item) => ({
+  aspectRatio: `${cardAspectRatioValue(item).toFixed(3)}`,
+});
+
+const masonryColumns = computed(() => {
+  const count = Math.max(1, masonryColCount.value);
+  const cols = Array.from({ length: count }, () => []);
+  const heights = new Array(count).fill(0);
+  for (const item of visibleItems.value) {
+    let bestCol = 0;
+    for (let i = 1; i < count; i += 1) {
+      if (heights[i] < heights[bestCol]) bestCol = i;
+    }
+    cols[bestCol].push(item);
+    heights[bestCol] += 1 / cardAspectRatioValue(item) + 0.06;
+  }
+  return cols;
+});
 
 const retryCardImage = (event) => {
   const img = event?.target;
@@ -841,8 +877,10 @@ watch(() => props.path, () => {
 });
 onMounted(() => {
   load();
+  onWindowResize();
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("click", closeCardMenu);
+  window.addEventListener("resize", onWindowResize, { passive: true });
 });
 onBeforeUnmount(() => {
   if (loadMoreObserver) {
@@ -851,6 +889,7 @@ onBeforeUnmount(() => {
   }
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("click", closeCardMenu);
+  window.removeEventListener("resize", onWindowResize);
 });
 </script>
 
@@ -1366,56 +1405,58 @@ onBeforeUnmount(() => {
         </div>
         <template v-else>
           <div class="masonry">
-            <article
-              v-for="item in visibleItems"
-              :key="item.resourceId"
-              class="m-card"
-              @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
-            >
-            <div class="m-media" :style="cardAspectStyle(item)">
-              <img :src="withImgParams(item.imageUrl || controlApi.creativeResourceImageUrl(item.resourceId), item.imageSha256, 480)" :alt="item.title" loading="lazy" decoding="async" @error="retryCardImage" />
-              <div class="m-top-badges">
-                <span class="kind-badge badge-subj">{{ subjectLabels[item.subjectCategory] || "美女" }}</span>
-                <span v-if="cardBadge(item)" class="kind-badge" :class="cardBadge(item).cls">{{ cardBadge(item).text }}</span>
-              </div>
-              <div class="m-bottom-overlay">
-                <h3 class="m-title">{{ item.title }}</h3>
-                <div class="m-sub">
-                  <span>{{ item.modelName || mediaLabel }}<template v-if="item.aspectRatio"> · {{ item.aspectRatio }}</template></span>
-                  <div class="m-sub-right">
-                    <span class="m-author">{{ item.sourceAuthor || "" }}</span>
-                    <div v-if="item.canEdit" class="m-more-wrap" @click.stop>
-                      <button
-                        type="button"
-                        class="m-more-btn"
-                        aria-label="更多操作"
-                        :aria-expanded="openMenuId === item.resourceId"
-                        :disabled="deletingCardId === item.resourceId"
-                        @click.stop="toggleCardMenu(item.resourceId)"
-                      >
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-                          <circle cx="5" cy="12" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="19" cy="12" r="2" />
-                        </svg>
-                      </button>
-                      <div v-if="openMenuId === item.resourceId" class="m-card-menu" role="menu">
-                        <button
-                          type="button"
-                          class="m-menu-item danger"
-                          role="menuitem"
-                          :disabled="deletingCardId === item.resourceId"
-                          @click.stop="deleteCardFromList(item)"
-                        >
-                          {{ deletingCardId === item.resourceId ? "删除中…" : "删除" }}
-                        </button>
+            <div v-for="(colItems, colIdx) in masonryColumns" :key="colIdx" class="masonry-col">
+              <article
+                v-for="item in colItems"
+                :key="item.resourceId"
+                class="m-card"
+                @click="navigate(`${listBasePath}/${encodeURIComponent(item.resourceId)}`)"
+              >
+                <div class="m-media" :style="cardAspectStyle(item)">
+                  <img :src="withImgParams(item.imageUrl || controlApi.creativeResourceImageUrl(item.resourceId), item.imageSha256, 480)" :alt="item.title" loading="lazy" decoding="async" @error="retryCardImage" />
+                  <div class="m-top-badges">
+                    <span class="kind-badge badge-subj">{{ subjectLabels[item.subjectCategory] || "美女" }}</span>
+                    <span v-if="cardBadge(item)" class="kind-badge" :class="cardBadge(item).cls">{{ cardBadge(item).text }}</span>
+                  </div>
+                  <div class="m-bottom-overlay">
+                    <h3 class="m-title">{{ item.title }}</h3>
+                    <div class="m-sub">
+                      <span>{{ item.modelName || mediaLabel }}<template v-if="item.aspectRatio"> · {{ item.aspectRatio }}</template></span>
+                      <div class="m-sub-right">
+                        <span class="m-author">{{ item.sourceAuthor || "" }}</span>
+                        <div v-if="item.canEdit" class="m-more-wrap" @click.stop>
+                          <button
+                            type="button"
+                            class="m-more-btn"
+                            aria-label="更多操作"
+                            :aria-expanded="openMenuId === item.resourceId"
+                            :disabled="deletingCardId === item.resourceId"
+                            @click.stop="toggleCardMenu(item.resourceId)"
+                          >
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                              <circle cx="5" cy="12" r="2" />
+                              <circle cx="12" cy="12" r="2" />
+                              <circle cx="19" cy="12" r="2" />
+                            </svg>
+                          </button>
+                          <div v-if="openMenuId === item.resourceId" class="m-card-menu" role="menu">
+                            <button
+                              type="button"
+                              class="m-menu-item danger"
+                              role="menuitem"
+                              :disabled="deletingCardId === item.resourceId"
+                              @click.stop="deleteCardFromList(item)"
+                            >
+                              {{ deletingCardId === item.resourceId ? "删除中…" : "删除" }}
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              </article>
             </div>
-          </article>
           </div>
           <div v-if="hasMoreItems" ref="loadMoreSentinel" class="load-more-bar">
             <span class="load-more-hint">已加载 {{ visibleItems.length }} / {{ filtered.length }} 组</span>
@@ -1496,16 +1537,12 @@ onBeforeUnmount(() => {
 .pill:hover { color: var(--paper); border-color: var(--line-strong, var(--line)); }
 .pill.active { border-color: var(--green); color: var(--green); background: rgba(8, 126, 96, .1); font-weight: 650; }
 
-/* Masonry Waterfall */
-.masonry { column-count: 4; column-gap: 16px; }
-@media (min-width: 1880px) { .masonry { column-count: 5; } }
-@media (min-width: 2400px) { .masonry { column-count: 6; } }
-@media (max-width: 1360px) { .masonry { column-count: 3; } }
-@media (max-width: 900px) { .masonry { column-count: 2; } }
-@media (max-width: 560px) { .masonry { column-count: 1; } }
+/* Masonry Waterfall (stable explicit flex columns) */
+.masonry { display: flex; align-items: flex-start; gap: 16px; width: 100%; }
+.masonry-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 
 .m-card {
-  break-inside: avoid; margin-bottom: 16px;
+  width: 100%;
   border-radius: 12px; overflow: hidden;
   background: var(--panel); border: 1px solid var(--line);
   box-shadow: 0 4px 16px rgba(16, 24, 20, .06);
@@ -1514,7 +1551,7 @@ onBeforeUnmount(() => {
 }
 .m-card:hover { transform: translateY(-3px); border-color: var(--green); box-shadow: 0 12px 28px rgba(16, 24, 20, .14); }
 .m-media { position: relative; width: 100%; background: #141a17; min-height: 180px; }
-.m-media img { width: 100%; height: auto; display: block; }
+.m-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .m-top-badges { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; }
 .filter-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .kind-badge { padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 650; color: #fff; backdrop-filter: blur(8px); }

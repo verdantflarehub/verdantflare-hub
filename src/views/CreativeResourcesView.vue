@@ -279,13 +279,30 @@ const cardBadge = (item) => {
   return null;
 };
 
+const canonicalizeLinkKey = (rawUrl = "") => {
+  const s = String(rawUrl || "").trim();
+  const xMatch = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/(?:[A-Za-z0-9_]{1,32}|i\/web)\/status\/(\d+)/i.exec(s);
+  if (xMatch?.[1]) return `x:${xMatch[1]}`;
+  try {
+    const u = new URL(s);
+    for (const p of ["s", "t", "a", "ref_src", "ref_url", "utm_source", "utm_medium", "utm_campaign"]) {
+      u.searchParams.delete(p);
+    }
+    u.hash = "";
+    return `${u.origin.toLowerCase()}${u.pathname.replace(/\/+$/, "")}${u.search}`.toLowerCase();
+  } catch {
+    return s.replace(/\/+$/, "").toLowerCase();
+  }
+};
+
 const extractExternalLinks = (text = "") => {
   const seen = new Set();
   const out = [];
   for (const m of String(text || "").match(/https?:\/\/[^\s<>()[\]"'`）】，。]+/gi) || []) {
     const clean = m.replace(/[.,;:!?]+$/, "");
-    if (!seen.has(clean)) {
-      seen.add(clean);
+    const key = canonicalizeLinkKey(clean);
+    if (!seen.has(key)) {
+      seen.add(key);
       out.push(clean);
     }
   }
@@ -477,6 +494,13 @@ const resolveKnowledgeImageTarget = (rawTarget, detailObj) => {
         displayUrl: withImgParams(matched.imageUrl, matched.imageSha256, 960),
       };
     }
+    const hasExtraItemImages = (detailObj?.items || []).some((it) => it && it.itemId !== "base" && Boolean(it.imageUrl));
+    if (detailObj?.imageUrl && (!hasExtraItemImages || itemId.endsWith("_1"))) {
+      return {
+        fullUrl: detailObj.imageUrl,
+        displayUrl: withImgParams(detailObj.imageUrl, detailObj.imageSha256, 960),
+      };
+    }
     if (detailObj?.resourceId) {
       const base = `/api/control/resources/${encodeURIComponent(detailObj.resourceId)}/items/${encodeURIComponent(itemId)}/image`;
       return {
@@ -505,7 +529,18 @@ const renderKnowledgeMarkdown = (raw, detailObj = null) => {
     if (inOl) { html.push("</ol>"); inOl = false; }
   };
 
-  for (const line of lines) {
+  const splitTableRow = (rowLine) =>
+    rowLine
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim());
+
+  const isTableSepLine = (sepLine) => /^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(sepLine.trim()) && sepLine.includes("-");
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const trimmed = line.trim();
     if (trimmed.startsWith("```")) {
       closeLists();
@@ -526,6 +561,45 @@ const renderKnowledgeMarkdown = (raw, detailObj = null) => {
       closeLists();
       continue;
     }
+    if (/^(?:[-*_]\s*){3,}$/.test(trimmed)) {
+      closeLists();
+      html.push('<hr class="kb-hr" />');
+      continue;
+    }
+    if (trimmed.includes("|") && i + 1 < lines.length && isTableSepLine(lines[i + 1])) {
+      closeLists();
+      const headers = splitTableRow(trimmed);
+      const sepCells = splitTableRow(lines[i + 1]);
+      const aligns = sepCells.map((c) => {
+        if (c.startsWith(":") && c.endsWith(":")) return "center";
+        if (c.endsWith(":")) return "right";
+        return "left";
+      });
+      const bodyRows = [];
+      let j = i + 2;
+      while (j < lines.length) {
+        const nextTrim = lines[j].trim();
+        if (!nextTrim || !nextTrim.includes("|")) break;
+        bodyRows.push(splitTableRow(nextTrim));
+        j += 1;
+      }
+      const theadHtml = headers
+        .map((cell, idx) => `<th style="text-align:${aligns[idx] || "left"}">${renderInlineMd(cell)}</th>`)
+        .join("");
+      const tbodyHtml = bodyRows
+        .map(
+          (row) =>
+            `<tr>${headers
+              .map((_, idx) => `<td style="text-align:${aligns[idx] || "left"}">${renderInlineMd(row[idx] || "")}</td>`)
+              .join("")}</tr>`,
+        )
+        .join("");
+      html.push(
+        `<div class="kb-table-wrap"><table class="kb-table"><thead><tr>${theadHtml}</tr></thead><tbody>${tbodyHtml}</tbody></table></div>`,
+      );
+      i = j - 1;
+      continue;
+    }
     const imgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(trimmed);
     if (imgMatch) {
       closeLists();
@@ -535,8 +609,9 @@ const renderKnowledgeMarkdown = (raw, detailObj = null) => {
         const fullHref = escapeHtml(resolved.fullUrl);
         const displaySrc = escapeHtml(resolved.displayUrl);
         const captionHtml = altText ? `<figcaption class="kb-figcaption">${altText}</figcaption>` : "";
+        const imgAlt = captionHtml ? "" : altText;
         html.push(
-          `<figure class="kb-figure"><a href="${fullHref}" target="_blank" rel="noreferrer" class="kb-figure-link" title="点击查看高清原图"><img class="kb-figure-img" src="${displaySrc}" alt="${altText}" loading="lazy" /></a>${captionHtml}</figure>`,
+          `<figure class="kb-figure"><a href="${fullHref}" target="_blank" rel="noreferrer" class="kb-figure-link" title="点击查看高清原图"><img class="kb-figure-img" src="${displaySrc}" alt="${imgAlt}" loading="lazy" /></a>${captionHtml}</figure>`,
         );
         continue;
       }
@@ -605,13 +680,13 @@ const loadUnfurlCards = async (item) => {
     unfurlCards.value = [];
     return;
   }
-  const selfUrl = String(item.sourceUrl || "").trim().replace(/\/+$/, "").toLowerCase();
+  const selfKey = item.sourceUrl ? canonicalizeLinkKey(item.sourceUrl) : "";
   const seen = new Set();
   const urls = [];
   for (const u of extractExternalLinks(item.prompt || "")) {
-    const norm = u.trim().replace(/\/+$/, "").toLowerCase();
-    if (selfUrl && norm === selfUrl) continue;
-    if (!seen.has(norm)) { seen.add(norm); urls.push(u); }
+    const key = canonicalizeLinkKey(u);
+    if (selfKey && key === selfKey) continue;
+    if (!seen.has(key)) { seen.add(key); urls.push(u); }
   }
   if (!urls.length) {
     unfurlCards.value = [];
@@ -1782,6 +1857,12 @@ onBeforeUnmount(() => {
 .kb-article :deep(.kb-figure-link) { display: block; overflow: hidden; border-radius: 8px; }
 .kb-article :deep(.kb-figure-img) { width: 100%; max-height: 540px; object-fit: contain; display: block; border-radius: 8px; background: #fff; }
 .kb-article :deep(.kb-figcaption) { margin-top: 8px; font-size: 13px; color: #64748b; text-align: center; line-height: 1.5; }
+.kb-article :deep(.kb-hr) { margin: 20px 0; border: 0; border-top: 1px solid #e2e8f0; }
+.kb-article :deep(.kb-table-wrap) { margin: 16px 0; overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.kb-article :deep(.kb-table) { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.6; }
+.kb-article :deep(.kb-table th), .kb-article :deep(.kb-table td) { padding: 10px 14px; border-bottom: 1px solid #e2e8f0; }
+.kb-article :deep(.kb-table th) { background: #f8fafc; font-weight: 650; color: #0f172a; }
+.kb-article :deep(.kb-table tbody tr:last-child td) { border-bottom: 0; }
 .kb-summary-box { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--ink); }
 .kb-links-list { display: flex; flex-direction: column; gap: 8px; }
 .kb-ext-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-raised); color: var(--green); font-size: 12.5px; text-decoration: none; }

@@ -50,14 +50,20 @@ onMounted(load);
 
 <template>
   <section class="yingge">
-    <header v-if="path === home"><h1>映格</h1><input v-model="search" type="search" placeholder="搜索名称或标签" aria-label="搜索风格"></header>
+    <header v-if="path === home"><h1>映格</h1><input class="search-input" v-model="search" type="search" placeholder="搜索名称或标签" aria-label="搜索风格"></header>
     <nav v-else><a :href="home" @click.prevent="navigate(home)">映格</a><template v-if="active"> / {{ active.name }}</template></nav>
     <p v-if="loading" role="status">加载中…</p>
     <p v-else-if="error" role="alert">风格加载失败 <button @click="load">重试</button></p>
     <template v-else-if="path === home">
-      <a v-for="s in matches" :key="s.id" class="card" :href="home + '/' + s.id" @click.prevent="navigate(home + '/' + s.id)">
-        <img :src="s.shots[0].result" :alt="s.name"><b>{{ s.name }}</b><p>{{ s.summary }}</p><small>{{ s.tags.join(' · ') }}</small>
-      </a><p v-if="!matches.length">{{ search ? '没有匹配的风格' : '暂无已发布风格' }}</p>
+      <div v-if="matches.length" class="style-grid">
+        <a v-for="s in matches" :key="s.id" class="m-card" :href="home + '/' + s.id" @click.prevent="navigate(home + '/' + s.id)">
+          <div class="m-media">
+            <img :src="s.shots[0].result" alt="">
+            <div class="m-bottom-overlay"><h2 class="m-title">{{ s.name }}</h2></div>
+          </div>
+        </a>
+      </div>
+      <p v-else>{{ search ? '没有匹配的风格' : '暂无已发布风格' }}</p>
     </template>
     <template v-else-if="active && shot">
       <div class="workspace">
@@ -76,6 +82,20 @@ onMounted(load);
   </section>
 </template>
 
+<style scoped src="../asset-cards.css"></style>
 <style scoped>
-.yingge header{display:flex;align-items:center;justify-content:space-between;gap:12px}.yingge nav,.yingge header{margin-bottom:12px}.yingge h1,.yingge h3{margin:10px 0}.yingge input[type=search]{padding:8px 12px}.card{display:block;max-width:360px;color:inherit;text-decoration:none}.card img,.shots img{width:100%;display:block;border-radius:6px}.card b{font-size:1.2rem}.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,20%);gap:18px}.workspace article,.workspace aside{min-width:0;padding:12px;border:1px solid #82968950;border-radius:10px}.stage{position:relative;width:100%;height:min(54vh,52vw);background:#18211f}.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.stage i{position:absolute;top:0;bottom:0;width:2px;background:white}.stage i::after{content:'↔';position:absolute;top:48%;transform:translateX(-50%);border-radius:50%;padding:4px 8px;background:white;color:#174f42}.stage input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}.stage:focus-within{outline:2px solid #09846d}.shots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.yingge button{cursor:pointer}.shots button{padding:4px;text-align:left;border-radius:7px;background:transparent;color:inherit;border:1px solid #82968960}.yingge button[aria-pressed=true]{outline:2px solid #16876a}.yingge small{color:inherit}.yingge article header button{margin-left:5px}@media(max-width:800px){.workspace{grid-template-columns:1fr}.shots{grid-template-columns:repeat(3,minmax(0,1fr))}.stage{height:auto;aspect-ratio:16/9}}
+.yingge header{display:flex;align-items:center;justify-content:space-between;gap:12px}.yingge nav,.yingge header{margin-bottom:12px}.yingge h1,.yingge h3{margin:10px 0}.shots img{width:100%;display:block;border-radius:6px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,20%);gap:18px}.workspace article,.workspace aside{min-width:0;padding:12px;border:1px solid #82968950;border-radius:10px}.stage{position:relative;width:100%;height:min(54vh,52vw);background:#18211f}.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.stage i{position:absolute;top:0;bottom:0;width:2px;background:white}.stage i::after{content:'↔';position:absolute;top:48%;transform:translateX(-50%);border-radius:50%;padding:4px 8px;background:white;color:#174f42}.stage input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}.stage:focus-within{outline:2px solid #09846d}.shots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.yingge button{cursor:pointer}.shots button{padding:4px;text-align:left;border-radius:7px;background:transparent;color:inherit;border:1px solid #82968960}.yingge button[aria-pressed=true]{outline:2px solid #16876a}.yingge small{color:inherit}.yingge article header button{margin-left:5px}@media(max-width:800px){.workspace{grid-template-columns:1fr}.shots{grid-template-columns:repeat(3,minmax(0,1fr))}.stage{height:auto;aspect-ratio:16/9}}
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 1360px) { .style-grid { --columns: 3; } }
+@media (max-width: 900px) { .style-grid { --columns: 2; } }
+@media (max-width: 560px) { .style-grid { --columns: 1; } }
+@media (min-width: 1880px) { .style-grid { --columns: 5; } }
+@media (min-width: 2400px) { .style-grid { --columns: 6; } }
+.m-media { aspect-ratio: 16 / 9; }
+.m-card { text-decoration: none; }
+.search-input { min-width: 0; }
 </style>

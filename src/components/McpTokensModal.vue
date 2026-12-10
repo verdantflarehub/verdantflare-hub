@@ -20,7 +20,7 @@ const toolCheck = ref({ loading: false, names: [], error: "" });
 let requestVersion = 0;
 // Each purpose has its own MCP server: skill tokens only work on /skill-publishing/mcp.
 const purposes = {
-  asset_publish: { path: "/asset-publishing/mcp", env: "HUB_ASSET_MCP", overline: "HUB ASSET PUBLISHING MCP", title: "资产发布", scope: "官方资产发布", placeholder: "例如：AI 资产运营", tools: "asset_publish.", toolsLabel: "资产发布" },
+  asset_publish: { path: "/asset-publishing/mcp", env: "HUB_MCP", overline: "HUB ASSET PUBLISHING MCP", title: "资产发布", scope: "官方资产发布", placeholder: "例如：AI 资产运营", tools: "asset_publish.", toolsLabel: "资产发布" },
   app_publish: { path: "/mcp", env: "HUB_MCP", overline: "HUB MARKET MCP", title: "应用发布", scope: "应用发布", placeholder: "例如：AI 应用发布" },
   model_publish: { path: "/mcp", env: "HUB_MCP", overline: "HUB MARKET MCP", title: "模型上架", scope: "模型管理", placeholder: "例如：AI 模型管理", tools: "model_publish.", toolsLabel: "模型" },
   skill_publish: { path: "/skill-publishing/mcp", env: "HUB_SKILL_MCP", overline: "HUB SKILL PUBLISHING MCP", title: "技能发布", scope: "技能发布", placeholder: "例如：AI 技能发布", tools: "skill_publish.", toolsLabel: "技能发布" },

@@ -29,6 +29,7 @@ const groups = computed(() => [
   ] },
   { label: "灵感资产", items: [
     { label: "图片", icon: "market", href: "/prompts/images" },
+    { label: "风格", icon: "models", href: "/prompts/styles" },
     { label: "视频", icon: "tasks", href: "/prompts/videos" },
     { label: "知识库", icon: "playground", href: "/prompts/knowledge" },
   ] },

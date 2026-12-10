@@ -13,6 +13,7 @@ import SkillMarketView from "./views/SkillMarketView.vue";
 import AssetPublishingView from "./views/AssetPublishingView.vue";
 import SkillCatalogAdminView from "./views/SkillCatalogAdminView.vue";
 import SkillDetailView from "./views/SkillDetailView.vue";
+import StylesView from "./views/StylesView.vue";
 import CreativeResourcesView from "./views/CreativeResourcesView.vue";
 import NotFoundView from "./views/NotFoundView.vue";
 import OrganizationDetailView from "./views/OrganizationDetailView.vue";
@@ -70,6 +71,7 @@ const route = computed(() => {
   if (path === "/") return { component: OverviewView, area: "overview" };
   if (path === "/market" || path.startsWith("/market/apps/")) return { component: MarketView, area: "market" };
   if (path === "/skills" || path.startsWith("/skills/")) return { component: SkillMarketView, area: "market" };
+  if (path === "/prompts/styles" || path.startsWith("/prompts/styles/")) return { component: StylesView, area: "resources" };
   if (
     path === "/prompts/images" ||
     path.startsWith("/prompts/images/") ||

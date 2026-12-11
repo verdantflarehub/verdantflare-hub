@@ -16,7 +16,7 @@ const loading = ref(true);
 const busy = ref(false);
 const open = ref(false);
 const editing = ref(null);
-const draft = ref({});
+const draft = ref({ scopes: [] });
 const issued = ref("");
 const { dialogRef, closeModal } = useModal(open, busy);
 function localDate(value) {

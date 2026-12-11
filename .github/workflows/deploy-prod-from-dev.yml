@@ -199,16 +199,25 @@ jobs:
           kubectl --context verdantflare -n verdantflare patch serviceaccount default \
             -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
 
-      - name: Switch image, roll back if it does not become ready
+      - name: Switch the checked Hub image and restore it on a failed rollout
         env:
           VERSION: ${{ inputs.version }}
+          EXPECTED: ${{ inputs.expected_current }}
         run: |
-          set -eu
-          kubectl --context verdantflare -n verdantflare set image deployment/verdantflare-hub verdantflare-hub="$IMAGE_NAME:$VERSION"
-          if ! kubectl --context verdantflare -n verdantflare rollout status deployment/verdantflare-hub --timeout=5m; then
-            echo 'New version did not become ready; rolling back' >&2
-            kubectl --context verdantflare -n verdantflare rollout undo deployment/verdantflare-hub
-            kubectl --context verdantflare -n verdantflare rollout status deployment/verdantflare-hub --timeout=5m
+          set -euo pipefail
+          kube() { kubectl --context verdantflare -n verdantflare "$@"; }
+          current=$(kube get deployment verdantflare-hub -o json)
+          path=$(jq -er '.spec.template.spec.containers | to_entries[] | select(.value.name=="verdantflare-hub") | "/spec/template/spec/containers/"+(.key|tostring)+"/image"' <<< "$current")
+          image="$IMAGE_NAME:$VERSION"
+          patch=$(jq -cn --arg rv "$(jq -r .metadata.resourceVersion <<< "$current")" --arg p "$path" --arg old "$EXPECTED" --arg new "$image" '
+            [{op:"test",path:"/metadata/resourceVersion",value:$rv},{op:"test",path:$p,value:$old},{op:"replace",path:$p,value:$new}]')
+          installed=$(kube patch deployment verdantflare-hub --type=json -p "$patch" -o json)
+          if ! kube rollout status deployment/verdantflare-hub --timeout=5m; then
+            rollback=$(jq -cn --argjson uid "$(jq .metadata.uid <<< "$installed")" --argjson generation "$(jq .metadata.generation <<< "$installed")" --arg p "$path" --arg old "$EXPECTED" --arg new "$image" '
+              [{op:"test",path:"/metadata/uid",value:$uid},{op:"test",path:"/metadata/generation",value:$generation},{op:"test",path:$p,value:$new},{op:"replace",path:$p,value:$old}]')
+            kube patch deployment verdantflare-hub --type=json -p "$rollback"
+            kube rollout status deployment/verdantflare-hub --timeout=5m
             exit 1
           fi
-          kubectl --context verdantflare -n verdantflare get deployment verdantflare-hub -o jsonpath='{.spec.template.spec.containers[?(@.name=="verdantflare-hub")].image}{"\n"}'
+          kube get deployment verdantflare-hub -o json | jq -e --arg uid "$(jq -r .metadata.uid <<< "$installed")" \
+            --argjson generation "$(jq .metadata.generation <<< "$installed")" '.metadata.uid==$uid and .metadata.generation==$generation' >/dev/null

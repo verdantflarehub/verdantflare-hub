@@ -35,6 +35,7 @@ function edit(token = null) {
   const allowed = available.value.map(([scope]) => scope);
   draft.value = {
     name: token?.name || "",
+    assetUploadLimitMiB: token?.assetUploadLimitMiB || 32,
     scopes: (token?.scopes || []).filter(scope => allowed.includes(scope)),
     expires: token ? (token.expiresAt ? localDate(token.expiresAt) : "") : localDate(Date.now() + 30 * 86400000),
   };
@@ -48,6 +49,7 @@ async function save() {
   formError.value = "";
   try {
     const payload = { name: draft.value.name.trim(), scopes: draft.value.scopes };
+    if (payload.scopes.includes("asset_publish")) payload.assetUploadLimitMiB = draft.value.assetUploadLimitMiB;
     const originalExpiry = editing.value?.expiresAt ? localDate(editing.value.expiresAt) : "";
     if (draft.value.expires !== originalExpiry) {
       payload.expiresAt = new Date(draft.value.expires).toISOString();
@@ -96,7 +98,7 @@ onMounted(load);
       <div class="table-scroll"><table><thead><tr><th>名称</th><th>密钥</th><th>授权权限</th><th>到期时间</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="token in tokens" :key="token.id">
           <td>{{ token.name }}</td><td><code>{{ token.prefix }}</code><button class="icon-button" aria-label="复制密钥" :title="token.canCopy ? '复制密钥' : '密钥不可复制'" :disabled="busy || !token.canCopy" @click="rowAction(token, 'copy')"><AppIcon name="copy" /></button></td>
-          <td>{{ permissions.filter(([id]) => token.scopes.includes(id)).map(([,label]) => label).join('、') }}</td>
+          <td>{{ permissions.filter(([id]) => token.scopes.includes(id)).map(([,label]) => label).join('、') }}<small v-if="token.scopes.includes('asset_publish')"> · {{ token.assetUploadLimitMiB || 32 }} MiB/文件</small></td>
           <td>{{ token.expiresAt ? new Date(token.expiresAt).toLocaleString() : '永久有效' }}</td><td>{{ token.status }}</td>
           <td><button class="icon-button" title="编辑" aria-label="编辑 Token" :disabled="busy || token.status === '已吊销'" @click="edit(token)"><AppIcon name="editToken" /></button><button class="icon-button" title="吊销" aria-label="吊销 Token" :disabled="busy || token.status === '已吊销'" @click="rowAction(token, 'revoke')"><AppIcon name="revokeToken" /></button></td>
         </tr></tbody></table></div><p v-if="loading">正在加载…</p><p v-else-if="!tokens.length && !error">暂无 Token</p>
@@ -106,6 +108,7 @@ onMounted(load);
       <div v-if="issued"><code>{{ issued }}</code><footer><button class="button secondary" @click="copy(issued)">复制</button><button class="button primary" :disabled="busy" @click="closeModal">完成</button></footer></div>
       <form v-else @submit.prevent="save"><label>名称<input v-model.trim="draft.name" required minlength="2" maxlength="50" /></label>
         <fieldset><legend>授权权限（可多选）</legend><label v-for="[id,label] in available" :key="id"><input v-model="draft.scopes" type="checkbox" :value="id" /> {{ label }} <code>{{ id }}</code></label></fieldset>
+        <label v-if="draft.scopes.includes('asset_publish')">单文件上传上限（MiB）<input v-model.number="draft.assetUploadLimitMiB" type="number" min="1" max="32" step="1" required /><small>系统上限 32 MiB</small></label>
         <label>到期时间<input v-model="draft.expires" type="datetime-local" :required="!editing || Boolean(editing.expiresAt)" /><small v-if="editing && !editing.expiresAt">留空保留永久有效</small></label><p v-if="formError" role="alert">{{ formError }}</p>
         <footer><button type="button" class="button secondary" :disabled="busy" @click="closeModal">取消</button><button class="button primary" :disabled="busy || !draft.scopes?.length">保存</button></footer>
       </form>

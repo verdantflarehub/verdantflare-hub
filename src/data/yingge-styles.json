@@ -47,6 +47,16 @@
         "base": "250a56d532a2d8ad0217725182225795caf5af9baf8a24ee5086e583a79577f4",
         "result": "4869585946a60d74f00d5cd2f3920558a3f0df712a0a43e76936360d5aa9da23"
       }
+    ],
+    "references": [
+      {
+        "title": "Style 来源图",
+        "sha256": "6292a8d28cfdbfb2747c3d15d1c447180decbbce8e62baca40beadf1a3bdc8c5"
+      },
+      {
+        "title": "ChatGPT 角色参考 · 书宁",
+        "sha256": "f9583859638e7f4638b3a4ead2ef34c0d17457ea6071d707cabae682131284b8"
+      }
     ]
   }
 ]

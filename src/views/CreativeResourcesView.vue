@@ -265,7 +265,8 @@ const retryCardImage = (event) => {
 const withImgParams = (baseUrl, sha256, width = 0) => {
   const qs = [];
   if (width > 0) qs.push(`w=${width}`);
-  if (sha256) qs.push(`v=${String(sha256).slice(0, 12)}`);
+  // A fresh URL keeps clients from reusing media cached under the old immutable policy.
+  if (sha256) qs.push(`rev=${String(sha256).slice(0, 12)}`);
   if (!qs.length) return baseUrl;
   return `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}${qs.join("&")}`;
 };

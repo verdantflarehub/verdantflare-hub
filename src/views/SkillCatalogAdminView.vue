@@ -5,7 +5,7 @@ import { computed, onMounted, ref } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
 import MetricCard from "../components/MetricCard.vue";
-import McpTokensModal from "../components/McpTokensModal.vue";
+
 import StatusBadge from "../components/StatusBadge.vue";
 import { navigate } from "../router";
 import { useModal } from "../composables/useModal";
@@ -20,7 +20,7 @@ const loading = ref(true);
 const error = ref("");
 const search = ref("");
 const visibilityFilter = ref("全部");
-const showMcpTokens = ref(false);
+
 const versioningState = ref("loading");
 const versionPointers = ref([]);
 const versionError = ref("");
@@ -135,7 +135,7 @@ const create = async () => {
 
 <template>
   <div class="page ops-page">
-    <header class="page-header"><div><span class="page-overline internal-overline">INTERNAL · SKILL OPERATIONS</span><h1>技能目录</h1><p>管理 Control 中的技能资料、技能发行与成员可下载的当前版本。</p></div><div class="detail-command-actions"><button class="button secondary" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />技能发布 MCP 令牌</button><button class="button primary" @click="openCreate"><AppIcon name="plus" :size="17" />新建技能资料</button></div></header>
+    <header class="page-header"><div><span class="page-overline internal-overline">INTERNAL · SKILL OPERATIONS</span><h1>技能目录</h1><p>管理 Control 中的技能资料、技能发行与成员可下载的当前版本。</p></div><div class="detail-command-actions"><button class="button secondary" @click="navigate('/ops/mcp')"><AppIcon name="key" :size="16" />技能发布 MCP 令牌</button><button class="button primary" @click="openCreate"><AppIcon name="plus" :size="17" />新建技能资料</button></div></header>
     <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume" />
     <section v-if="error" class="ops-note" role="alert"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" @click="load">重新加载</button></section>
     <section v-if="versionError" class="ops-note" role="alert"><p>{{ versionError }}</p><button class="button secondary" @click="load">重新回读</button></section>
@@ -167,8 +167,6 @@ const create = async () => {
         <p>登记 {{ formatTime(release.createdAt) }}<template v-if="release.publishedAt"> · 发布 {{ formatTime(release.publishedAt) }}</template><template v-if="release.withdrawnAt"> · 撤回 {{ formatTime(release.withdrawnAt) }}</template></p>
       </div>
     </section>
-
-    <McpTokensModal v-model="showMcpTokens" purpose="skill_publish" @toast="(message) => emit('toast', message)" />
 
     <Transition name="modal">
       <dialog v-if="showCreate" ref="dialogRef" class="modal-backdrop" aria-labelledby="create-skill-title" :aria-busy="saving" @cancel.prevent="closeModal" @click.self="closeModal">

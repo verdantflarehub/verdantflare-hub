@@ -4,7 +4,7 @@ import UpdateSpecialistStatus from "../components/UpdateSpecialistStatus.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
-import McpTokensModal from "../components/McpTokensModal.vue";
+
 import { navigate } from "../router";
 
 const props = defineProps({ path: { type: String, required: true } });
@@ -24,7 +24,7 @@ const iconFile = ref(null);
 const iconFileInput = ref(null);
 const uploadingIcon = ref(false);
 const iconPreviewFailed = ref(false);
-const showMcpTokens = ref(false);
+
 watch(() => draft.value?.providerIconUrl, () => { iconPreviewFailed.value = false; });
 
 const routeId = computed(() => {
@@ -203,7 +203,7 @@ onMounted(load);
         <p v-else>管理列表包含草稿与未列出记录；<span class="keep-phrase">WWW 与 Hub</span> 仅公开已上架且网关列出的模型。公开报价不代表最终结算价格。</p>
       </div>
       <button v-if="isDetail && draft" class="button primary" type="button" :disabled="saving || uploadingIcon || !canSave" @click="save">{{ saving ? "正在保存…" : "保存模型资料" }}</button>
-      <div v-else-if="!isDetail" class="detail-command-actions"><button class="button secondary" type="button" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />MCP 访问令牌</button><button class="button primary" type="button" @click="navigate('/ops/models/new')"><AppIcon name="plus" :size="17" />新建草稿</button></div>
+      <div v-else-if="!isDetail" class="detail-command-actions"><button class="button secondary" type="button" @click="navigate('/ops/mcp')"><AppIcon name="key" :size="16" />MCP 管理</button><button class="button primary" type="button" @click="navigate('/ops/models/new')"><AppIcon name="plus" :size="17" />新建草稿</button></div>
     </header>
 
     <UpdateSpecialistStatus :task="specialist.task.value" :busy="specialist.busy.value" :failure="specialist.failure.value" :retryable="specialist.retryable.value" @resume="specialist.resume" />
@@ -303,6 +303,5 @@ onMounted(load);
         <div class="detail-command-actions"><button class="button primary" type="button" :disabled="specialist.busy.value || (billingMode === 'tiered_expr' ? !billingExpr : !(priceUsd > 0))" @click="saveBilling">保存计费</button></div>
       </template>
     </section>
-    <McpTokensModal v-model="showMcpTokens" purpose="model_publish" @toast="(message) => emit('toast', message)" />
   </div>
 </template>

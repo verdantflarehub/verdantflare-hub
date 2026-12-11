@@ -28,6 +28,8 @@ const paths = {
   menu: ["M4 6h16", "M4 12h16", "M4 18h16"],
   close: ["M6 6l12 12", "M18 6 6 18"],
   copy: ["M8 8h11v11H8z", "M5 16H4V4h12v1"],
+  editToken: ["m14 5 5 5", "M3 21l5-1L21 7l-5-5L3 15z"],
+  revokeToken: ["M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z", "m6 6 12 12"],
   check: ["m5 12 4 4L19 6"],
   logout: ["M10 17l5-5-5-5", "M15 12H3", "M14 3h7v18h-7"],
   nodes: ["M6 6h4v4H6z", "M14 14h4v4h-4z", "M10 8h3a3 3 0 0 1 3 3v3"],

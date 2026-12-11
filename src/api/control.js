@@ -125,6 +125,8 @@ export const controlApi = {
   getBilling: () => request("/settings/billing"),
   listMcpTokens: (purpose = "app_publish") => request(`/settings/mcp-tokens?purpose=${encodeURIComponent(purpose)}`),
   createMcpToken: (payload) => request("/settings/mcp-tokens", { method: "POST", body: JSON.stringify(payload) }),
+  updateMcpToken: (id, payload) => request(`/settings/mcp-tokens/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  revealMcpToken: (id) => request(`/settings/mcp-tokens/${encodeURIComponent(id)}/reveal`, { method: "POST" }),
   revokeMcpToken: (id) => request(`/settings/mcp-tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listReleases: () => request("/ops/releases"),
   listManagedModels: () => request("/ops/models"),

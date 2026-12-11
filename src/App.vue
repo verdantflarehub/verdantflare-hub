@@ -2,6 +2,7 @@
 import { computed, provide, ref, watch } from "vue";
 import { updateSpecialistScope } from "./composables/useUpdateSpecialist";
 import { controlApi, getCenterContext } from "./api/control";
+import { canPublish } from "./utils/publishingPermissions";
 import AppIcon from "./components/AppIcon.vue";
 import SideNav from "./components/SideNav.vue";
 import { currentPath, currentSearch, navigate, replace } from "./router";
@@ -11,6 +12,7 @@ import GuestHubView from "./views/GuestHubView.vue";
 import MarketView from "./views/MarketView.vue";
 import SkillMarketView from "./views/SkillMarketView.vue";
 import AssetPublishingView from "./views/AssetPublishingView.vue";
+import McpManagementView from "./views/McpManagementView.vue";
 import SkillCatalogAdminView from "./views/SkillCatalogAdminView.vue";
 import SkillDetailView from "./views/SkillDetailView.vue";
 import StylesView from "./views/StylesView.vue";
@@ -50,13 +52,13 @@ provide(updateSpecialistScope, computed(() => {
   return user && organization ? [user, organization, currentPath.value] : null;
 }));
 
-const canManageApps = computed(() => activeOrganization.value?.roles?.includes("app_ops_admin") || false);
-const canManageModels = computed(() => activeOrganization.value?.roles?.includes("api_ops_admin") || false);
+const canManageApps = computed(() => canPublish(activeOrganization.value, "app_publish"));
+const canManageModels = computed(() => canPublish(activeOrganization.value, "model_publish"));
 const canManageOrganizations = computed(() => activeOrganization.value?.roles?.includes("customer_success_admin") || false);
-const canManageAssets = computed(() => activeOrganization.value?.organizationId === "org_verdantflare" && activeOrganization.value?.status !== "冻结" && activeOrganization.value?.roles?.includes("asset_ops_admin"));
-const canManageSkills = computed(() => activeOrganization.value?.roles?.includes("skill_ops_admin") || false);
-watch([currentPath, canManageApps], ([path, allowed]) => {
-  if (path === "/settings/mcp-tokens" && allowed) replace("/ops/apps?tokens=1");
+const canManageAssets = computed(() => canPublish(activeOrganization.value, "asset_publish"));
+const canManageSkills = computed(() => canPublish(activeOrganization.value, "skill_publish"));
+watch([currentPath, canManageApps, canManageModels, canManageSkills, canManageAssets], ([path, ...grants]) => {
+  if (path === "/settings/mcp-tokens" && grants.some(Boolean)) replace("/ops/mcp");
 }, { immediate: true });
 const publicSurveyId = computed(() => /^\/surveys\/(yunnan-202610|survey-[0-9a-f]{32})$/.exec(currentPath.value)?.[1] || "");
 const publicSurvey = computed(() => Boolean(publicSurveyId.value));
@@ -88,6 +90,7 @@ const route = computed(() => {
   if (path === "/experience") return { component: ExperienceView, area: "experience" };
   if ((path === "/ops/models" || path.startsWith("/ops/models/")) && canManageModels.value) return { component: ModelCatalogAdminView, area: "operations" };
   if (path === "/ops/assets" && canManageAssets.value) return { component: AssetPublishingView, area: "operations" };
+  if (path === "/ops/mcp" && (canManageApps.value || canManageModels.value || canManageSkills.value || canManageAssets.value)) return { component: McpManagementView, area: "operations" };
   if (path === "/ops/skills" && canManageSkills.value) return { component: SkillCatalogAdminView, area: "operations" };
   if (path.startsWith("/ops/skills/") && canManageSkills.value) return { component: SkillDetailView, area: "operations" };
   if (path.startsWith("/api/")) return { component: ApiView, area: "api" };

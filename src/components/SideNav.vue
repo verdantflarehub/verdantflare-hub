@@ -50,6 +50,7 @@ const opsItems = computed(() => [
   props.canManageApps && { label: "应用发布", icon: "release", href: "/ops/apps" },
   props.canManageAssets && { label: "资产发布", icon: "release", href: "/ops/assets" },
   props.canManageSkills && { label: "技能发布", icon: "playground", href: "/ops/skills" },
+  (props.canManageApps || props.canManageModels || props.canManageSkills || props.canManageAssets) && { label: "MCP 管理", icon: "key", href: "/ops/mcp" },
   props.canManageOrganizations && { label: "客户组织", icon: "clients", href: "/ops/organizations" },
   props.canManageOrganizations && props.activeOrganization.organizationId === "org_verdantflare" && { label: "交流问卷", icon: "usage", href: "/ops/surveys" },
 ].filter(Boolean));

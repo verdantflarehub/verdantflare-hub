@@ -4,7 +4,7 @@ import { controlApi } from "../api/control";
 import AppIcon from "../components/AppIcon.vue";
 import BrandAppIcon from "../components/BrandAppIcon.vue";
 import MetricCard from "../components/MetricCard.vue";
-import McpTokensModal from "../components/McpTokensModal.vue";
+
 import StatusBadge from "../components/StatusBadge.vue";
 import { currentSearch, navigate } from "../router";
 import { useModal } from "../composables/useModal";
@@ -20,11 +20,11 @@ const search = ref("");
 const releaseFilter = ref("全部");
 const planFilter = ref("全部");
 const showCreate = ref(false);
-const showMcpTokens = ref(false);
+
 watch(currentSearch, async (query) => {
   if (section.value === "apps" && new URLSearchParams(query).get("tokens") === "1") {
     await nextTick();
-    showMcpTokens.value = true;
+    navigate("/ops/mcp");
   }
 }, { immediate: true });
 const saving = ref(false);
@@ -98,7 +98,7 @@ const create = async () => {
 
 <template>
   <div class="page ops-page">
-    <header class="page-header"><div><span class="page-overline internal-overline">{{ section === 'apps' ? 'INTERNAL · APP OPERATIONS' : 'INTERNAL · CUSTOMER SUCCESS' }}</span><h1>{{ section === 'apps' ? '应用目录' : '客户组织' }}</h1><p>{{ section === 'apps' ? '管理 Control 中的应用资料、Chart OCI 版本与 apps.yaml 分发目录。' : '管理组织套餐、业务权益和冻结状态。' }}</p></div><div class="detail-command-actions"><button v-if="section === 'apps'" class="button secondary" @click="showMcpTokens = true"><AppIcon name="key" :size="16" />MCP 访问令牌</button><button class="button primary" @click="openCreate"><AppIcon name="plus" :size="17" />{{ section === 'apps' ? '新建应用资料' : '新建客户组织' }}</button></div></header>
+    <header class="page-header"><div><span class="page-overline internal-overline">{{ section === 'apps' ? 'INTERNAL · APP OPERATIONS' : 'INTERNAL · CUSTOMER SUCCESS' }}</span><h1>{{ section === 'apps' ? '应用目录' : '客户组织' }}</h1><p>{{ section === 'apps' ? '管理 Control 中的应用资料、Chart OCI 版本与 apps.yaml 分发目录。' : '管理组织套餐、业务权益和冻结状态。' }}</p></div><div class="detail-command-actions"><button v-if="section === 'apps'" class="button secondary" @click="navigate('/ops/mcp')"><AppIcon name="key" :size="16" />MCP 管理</button><button class="button primary" @click="openCreate"><AppIcon name="plus" :size="17" />{{ section === 'apps' ? '新建应用资料' : '新建客户组织' }}</button></div></header>
     <section v-if="error" class="ops-note"><AppIcon name="warning" :size="19" /><div><strong>操作未完成</strong><p>{{ error }}</p></div><button class="button secondary" @click="load">重新加载</button></section>
 
     <template v-if="section === 'apps'">
@@ -116,8 +116,6 @@ const create = async () => {
       <div v-else class="data-table organization-table"><div class="table-head"><span>客户组织</span><span>套餐</span><span>成员</span><span>应用权益</span><span>API 用量</span><span>有效期</span><span>状态</span><span>操作</span></div><div v-for="org in filteredOrganizations" :key="org.id" class="table-row"><span><strong>{{ org.name }}</strong><small>{{ org.id }}</small></span><span>{{ org.plan || '未配置' }}</span><span>{{ org.members }}</span><span>{{ org.apps }}</span><span>{{ org.apiUsage }}</span><span>{{ org.expires }}</span><StatusBadge :label="org.status" /><button class="table-action" :aria-label="`管理客户组织 ${org.name}`" @click="navigate(`/ops/organizations/${org.id}`)">配置<AppIcon name="arrow" :size="15" /></button></div></div>
       <p v-if="!loading && !filteredOrganizations.length">没有符合条件的组织。</p>
     </template>
-
-    <McpTokensModal v-if="section === 'apps'" v-model="showMcpTokens" @toast="(message) => emit('toast', message)" />
 
     <Transition name="modal">
       <dialog v-if="showCreate" ref="dialogRef" class="modal-backdrop" aria-labelledby="create-record-title" :aria-busy="saving" @cancel.prevent="closeModal" @click.self="closeModal">

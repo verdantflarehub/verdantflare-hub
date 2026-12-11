@@ -140,16 +140,11 @@ def main() -> int:
         status, _, echo = call("POST", "/mcp", b"{}", {**session, **spoof, "Authorization": "Bearer t"})
         check("/mcp drops Cookie and subject, keeps Bearer", status == 200 and echo["path"] == "/api/control/mcp"
               and echo["cookie"] == "" and echo["subject"] == "" and echo["authorization"] == "Bearer t")
-        status, _, echo = call("POST", "/skill-publishing/mcp", b"{}", {**session, **spoof, "Authorization": "Bearer k"})
-        check("/skill-publishing/mcp drops Cookie and subject, keeps Bearer", status == 200
-              and echo["path"] == "/api/control/skill-publishing/mcp" and echo["cookie"] == "" and echo["subject"] == ""
-              and echo["authorization"] == "Bearer k")
-        status, _, _ = call("POST", "/skill-publishing/mcp", b"x" * (65 * 1024), {"Authorization": "Bearer k"})
-        check("/skill-publishing/mcp over 64k is 413", status == 413)
-        status, _, echo = call("POST", "/asset-publishing/mcp", b"{}", {**session, **spoof, "Authorization": "Bearer asset"})
-        check("asset MCP drops session and preserves bearer", status == 200 and echo["cookie"] == "" and echo["subject"] == "" and echo["authorization"] == "Bearer asset" and echo["path"] == "/api/control/asset-publishing/mcp")
-        status, _, _ = call("POST", "/asset-publishing/mcp", b"x" * (129 * 1024))
-        check("asset MCP metadata over 128k is 413", status == 413)
+        status, _, _ = call("POST", "/api/control/mcp", b"{}", {**session, "Authorization": "Bearer t"})
+        check("internal MCP path has no public alias", status == 404)
+        for retired in ("/skill-publishing/mcp", "/asset-publishing/mcp"):
+            status, _, _ = call("POST", retired, b"{}", {"Authorization": "Bearer t"})
+            check(f"{retired} retired", status == 410)
         tls = {"X-Forwarded-Proto": "https"}
         status, _, echo = call("PUT", "/asset-publishing/uploads/u1", b"x" * 3 * mib, {**tls, **session, **spoof, "Authorization": "Bearer asset"})
         check("asset bearer PUT passes 3 MiB without cookies or subject", status == 200 and echo["bodyLength"] == 3 * mib and echo["subject"] == "" and echo["cookie"] == "" and echo["authorization"] == "Bearer asset")

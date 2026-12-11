@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { controlApi } from "../api/control";
 import MetricCard from "../components/MetricCard.vue";
-import McpTokensModal from "../components/McpTokensModal.vue";
+import { navigate } from "../router";
 import { useModal } from "../composables/useModal";
 
 const emit = defineEmits(["toast"]);
@@ -11,7 +11,7 @@ const loading = ref(false), busy = ref(false), error = ref("");
 const q = ref(""), status = ref(""), mediaType = ref(""), offset = ref(0);
 const limit = 20;
 const previewCover = ref(false);
-const showTokens = ref(false), showEditor = ref(false), detail = ref(null), form = ref({});
+const showEditor = ref(false), detail = ref(null), form = ref({});
 const formRevision = ref(0), serverRevision = ref(0), editorError = ref("");
 const { dialogRef, closeModal } = useModal(showEditor, busy);
 const legacy = computed(() => detail.value?.publicationKind === "legacy_unclassified");
@@ -137,7 +137,7 @@ onMounted(load);
 
 <template>
  <section class="asset-ops">
-  <header class="page-heading"><div><p class="eyebrow">内部运营</p><h1>资产发布</h1><p class="muted">管理官方图片与视频，保存候选、检查并发布。</p></div><div class="actions"><button class="button secondary" @click="showTokens = true">MCP 访问令牌</button><button class="button secondary" :disabled="loading" @click="load">刷新状态</button><button class="button primary" @click="openNew">＋ 新增资产</button></div></header>
+  <header class="page-heading"><div><p class="eyebrow">内部运营</p><h1>资产发布</h1><p class="muted">管理官方图片与视频，保存候选、检查并发布。</p></div><div class="actions"><button class="button secondary" @click="navigate('/ops/mcp')">MCP 管理</button><button class="button secondary" :disabled="loading" @click="load">刷新状态</button><button class="button primary" @click="openNew">＋ 新增资产</button></div></header>
   <div class="asset-metrics"><MetricCard label="当前筛选" :value="String(list.total)" /><MetricCard label="候选" :value="String(list.counts.draft || 0)" /><MetricCard label="已发布" :value="String(list.counts.active || 0)" /><MetricCard label="已撤回" :value="String(list.counts.withdrawn || 0)" /></div>
   <form class="panel filters" @submit.prevent="filter"><input v-model="q" aria-label="搜索资产" placeholder="搜索标题或资产 ID" /><select v-model="mediaType" aria-label="媒体类型"><option value="">全部类型</option><option value="image">图片</option><option value="video">视频</option></select><select v-model="status" aria-label="发布状态"><option value="">全部状态</option><option value="draft">候选</option><option value="active">已发布</option><option value="withdrawn">已撤回</option></select><button class="button secondary" type="submit">搜索</button></form>
   <p v-if="error" role="alert" class="error-message">{{ error }}</p>
@@ -151,7 +151,6 @@ onMounted(load);
    <section v-if="detail" class="asset-section"><h3>发布检查</h3><ul v-if="detail.readiness?.issues?.length"><li v-for="issue in detail.readiness.issues" :key="issue.field">{{ issue.message }}</li></ul><p v-else>已具备发布条件</p><div class="actions"><button class="button primary" :disabled="busy || legacy || !detail.readiness?.ready || serverRevision !== formRevision" @click="publish">{{ detail.status === 'active' ? '重新发布' : '发布资产' }}</button><button v-if="detail.status === 'active'" class="button secondary" :disabled="busy" @click="withdraw">撤回资产</button></div></section>
    <section v-if="detail" class="asset-section"><h3>发布与操作记录</h3><p class="muted">发布快照 {{ detail.publications?.length || 0 }} 个，媒体与历史保留。</p><ul><li v-for="(item, index) in detail.audit" :key="index">{{ new Date(item.createdAt).toLocaleString('zh-CN') }} · {{ item.operation }} · 修订 {{ item.revision }} {{ item.reason || '' }}</li></ul></section>
   </section></dialog>
-  <McpTokensModal v-model="showTokens" purpose="asset_publish" @toast="emit('toast', $event)" />
  </section>
 </template>
 

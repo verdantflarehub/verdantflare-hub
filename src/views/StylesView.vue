@@ -32,7 +32,7 @@ async function load() {
     const list = await controlApi.listCreativeResources({ mediaType: "image" });
     const styles = [];
     for (const style of definitions) {
-      const cover = style.shots[0].result;
+      const cover = style.cover ?? style.shots[0].result;
       const record = list.items.find(item => item.imageSha256 === cover && item.title === style.name);
       if (!record) continue;
       const detail = await controlApi.getCreativeResource(record.resourceId);
@@ -41,7 +41,7 @@ async function load() {
       const shots = style.shots.map(s => ({ ...s, base: images.get(s.base), result: images.get(s.result) }));
       const references = (style.references || []).map(r => ({ ...r, url: images.get(r.sha256) }));
       const prompts = Object.fromEntries(Array.from((detail.prompt || "").matchAll(/^## ([^\n]+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm), m => [m[1], m[2].trim()]));
-      if (shots.every(s => s.base && s.result)) styles.push({ ...style, shots, references, prompts });
+      if (shots.every(s => s.base && s.result)) styles.push({ ...style, coverUrl: images.get(cover), shots, references, prompts });
     }
     catalog.value = styles;
   } catch {
@@ -75,7 +75,7 @@ onMounted(load);
       <div v-if="matches.length" class="style-grid">
         <a v-for="s in matches" :key="s.id" class="m-card" :href="home + '/' + s.id" @click.prevent="navigate(home + '/' + s.id)">
           <div class="m-media">
-            <img :src="s.shots[0].result" alt="">
+            <img :src="s.coverUrl" :alt="s.name">
             <div class="m-bottom-overlay"><h2 class="m-title">{{ s.name }}</h2></div>
           </div>
         </a>
@@ -84,13 +84,13 @@ onMounted(load);
     </template>
     <template v-else-if="active && shot">
       <div class="workspace">
-        <article><header><strong>{{ shot.title }}</strong><div><button v-for="m in ['ChatGPT 底图','MJ 效果图','前后对照']" :key="m" :aria-pressed="mode === m" @click="mode = m">{{ m }}</button></div></header>
+        <article><header><strong>{{ shot.title }}</strong><div><button v-for="m in [active.baseLabel || 'ChatGPT 底图', active.resultLabel || 'MJ 效果图', '前后对照']" :key="m" :aria-pressed="mode === m" @click="mode = m">{{ m }}</button></div></header>
           <div class="stage">
             <img :src="shot.base" alt="原图">
-            <img v-if="mode !== 'ChatGPT 底图'" :src="shot.result" alt="风格化效果" :style="{clipPath: mode === '前后对照' ? 'inset(0 '+(100-split)+'% 0 0)' : 'none'}">
+            <img v-if="mode !== (active.baseLabel || 'ChatGPT 底图')" :src="shot.result" alt="风格化效果" :style="{clipPath: mode === '前后对照' ? 'inset(0 '+(100-split)+'% 0 0)' : 'none'}">
             <template v-if="mode === '前后对照'"><i :style="{left:split+'%'}"></i><input v-model.number="split" type="range" min="0" max="100" aria-label="拖动对照"></template>
-          </div><a :href="mode === 'ChatGPT 底图' ? shot.base : shot.result" target="_blank" rel="noopener">查看原尺寸 ↗</a>
-      <h3>案例 · {{ shot.story }}</h3><div class="shots"><button v-for="(s,i) in active.shots" :key="s.title" :aria-pressed="selected === i" @click="choose(i)"><img :src="s.result" alt="">{{ s.title }}</button></div>
+          </div><a :href="mode === (active.baseLabel || 'ChatGPT 底图') ? shot.base : shot.result" target="_blank" rel="noopener">查看原尺寸 ↗</a>
+      <h3>案例 · {{ shot.story }}</h3><div class="shots"><button v-for="(s,i) in active.shots" :key="s.title" :aria-pressed="selected === i" @click="choose(i)"><img :src="s.result" :alt="s.title">{{ s.title }}</button></div>
         </article>
         <aside>
           <h3>参考图</h3>
@@ -101,11 +101,11 @@ onMounted(load);
             </figure>
           </div>
           <p>{{ active.summary }}</p><small>{{ active.tags.join(' · ') }}</small>
-          <section class="prompt-section"><h3>本镜提示词</h3>
+          <section v-if="Object.keys(active.prompts).length" class="prompt-section"><h3>本镜提示词</h3>
             <button class="prompt-row" @click="showPrompt(shot.title + ' / ChatGPT 底图提示词', [active.prompts['ChatGPT · 共同约束'],active.prompts['ChatGPT · '+shot.title]].filter(Boolean).join('\n\n'))">ChatGPT · 生成底图 <span>查看全文 ↗</span></button>
             <button class="prompt-row" @click="showPrompt(shot.title + ' / MJ Edit 提示词',active.prompts['MJ Edit · '+shot.title])">MJ Edit · 风格化 <span>查看全文 ↗</span></button>
           </section>
-          <div class="source-links"><button @click="showPrompt('MJ 来源原词',active.prompts['MJ · 来源原词'])">MJ 来源原词</button><a :href="active.source" target="_blank" rel="noopener">原始 Job ↗</a></div>
+          <div v-if="active.source" class="source-links"><button @click="showPrompt('MJ 来源原词',active.prompts['MJ · 来源原词'])">MJ 来源原词</button><a :href="active.source" target="_blank" rel="noopener">原始 Job ↗</a></div>
         </aside>
       </div>
       <dialog ref="dialog" aria-labelledby="prompt-heading"><form method="dialog"><strong id="prompt-heading">{{ promptTitle }}</strong><button>关闭</button></form><pre>{{ promptText || '暂无提示词' }}</pre></dialog>

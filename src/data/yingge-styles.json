@@ -2,7 +2,6 @@
   {
     "id": "jinbo-zhaoying",
     "name": "金箔照影",
-    "summary": "暖金侧逆光勾出发丝，深色头发衬着柔亮的脸。虚焦金影从左上切入，人物越过近肩回望镜头。",
     "tags": [
       "金色侧逆光",
       "过肩回眸",
@@ -10,50 +9,54 @@
       "古风人像",
       "金丝白纱"
     ],
+    "summary": "暖金侧逆光勾出发丝，深色头发衬着柔亮的脸。虚焦金影从左上切入，人物越过近肩回望镜头。",
+    "source": "https://www.midjourney.com/jobs/069ca068-f1af-442b-84e1-557a97a93fdd?index=0",
     "cover": "fac71aa497c0d592f2ad298cb58aba2710300380492c1f00c8c588302ee898f6",
-    "baseLabel": "身份参考",
-    "resultLabel": "风格成片",
     "shots": [
       {
         "title": "01 / 初见",
         "story": "金箔照影",
-        "base": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9",
-        "result": "39f865858a67055da87b5c21f559572e4da59ec109f3f8efd457662376956f0a"
+        "base": "39f865858a67055da87b5c21f559572e4da59ec109f3f8efd457662376956f0a",
+        "result": "26f115939c3b3be407341a439c0a1ac918d746c98e377c5720adda7b9a838adb"
       },
       {
         "title": "02 / 寻光",
         "story": "金箔照影",
-        "base": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9",
-        "result": "1f59d79ec702d2847d54fab0885de41093060fc903c0b938d0f8fd3328eea8a6"
+        "base": "1f59d79ec702d2847d54fab0885de41093060fc903c0b938d0f8fd3328eea8a6",
+        "result": "3b45f07eb818b0e6cebe158e53564786cf43be2f7d76930fbf48994c30ea65e2"
       },
       {
         "title": "03 / 接光",
         "story": "金箔照影",
-        "base": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9",
-        "result": "544d6f580698dc5f5ae981d9715a387e88087c1c782dc2bfe7135ac926f8dc41"
+        "base": "544d6f580698dc5f5ae981d9715a387e88087c1c782dc2bfe7135ac926f8dc41",
+        "result": "76d2876d5dc166110c660a460438c89bd368664fcf1c9278ddf9136627d3ead1"
       },
       {
         "title": "04 / 掌心",
         "story": "金箔照影",
-        "base": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9",
-        "result": "1e2e1ddeec9b7f793fd87084012c8dfcefb4689faba059b6fab289d6306dd8bf"
+        "base": "1e2e1ddeec9b7f793fd87084012c8dfcefb4689faba059b6fab289d6306dd8bf",
+        "result": "be0fb6233efb7fdf882a06175446ff6537d3c6c39ea52678463c9b1acf51eed9"
       },
       {
         "title": "05 / 吹金",
         "story": "金箔照影",
-        "base": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9",
-        "result": "5d2330481bfcec4dcc080ad665612ca82f9873d77dc93e64b9e839b153493b15"
+        "base": "5d2330481bfcec4dcc080ad665612ca82f9873d77dc93e64b9e839b153493b15",
+        "result": "b35451dd87bea141a2a5c08e9a4ff38e48db67eee4e75101f6787d2b70e05ec8"
       },
       {
         "title": "06 / 回眸",
         "story": "金箔照影",
-        "base": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9",
-        "result": "fac71aa497c0d592f2ad298cb58aba2710300380492c1f00c8c588302ee898f6"
+        "base": "fac71aa497c0d592f2ad298cb58aba2710300380492c1f00c8c588302ee898f6",
+        "result": "a75a8273239fca6ba468d28927e7036d554d45144abedf79e02c47a9672c8507"
       }
     ],
     "references": [
       {
-        "title": "书宁 · 定妆照",
+        "title": "Style 来源图",
+        "sha256": "477852e683574e07425a01f15e8d9e215108638b7a6d5731332cd0456ba76c11"
+      },
+      {
+        "title": "角色定妆照",
         "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
       }
     ]

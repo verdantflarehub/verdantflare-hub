@@ -105,7 +105,10 @@ onMounted(load);
             <button class="prompt-row" @click="showPrompt(shot.title + ' / ChatGPT 底图提示词', [active.prompts['ChatGPT · 共同约束'],active.prompts['ChatGPT · '+shot.title]].filter(Boolean).join('\n\n'))">ChatGPT · 生成底图 <span>查看全文 ↗</span></button>
             <button class="prompt-row" @click="showPrompt(shot.title + ' / MJ Edit 提示词',active.prompts['MJ Edit · '+shot.title])">MJ Edit · 风格化 <span>查看全文 ↗</span></button>
           </section>
-          <div v-if="active.source" class="source-links"><button @click="showPrompt('MJ 来源原词',active.prompts['MJ · 来源原词'])">MJ 来源原词</button><a :href="active.source" target="_blank" rel="noopener">原始 Job ↗</a></div>
+          <div class="source-links">
+            <button v-if="active.prompts['MJ · 来源原词']" @click="showPrompt('MJ 来源原词',active.prompts['MJ · 来源原词'])">MJ 来源原词</button>
+            <a v-if="active.source" :href="active.source" target="_blank" rel="noopener">原始 Job ↗</a>
+          </div>
         </aside>
       </div>
       <dialog ref="dialog" aria-labelledby="prompt-heading"><form method="dialog"><strong id="prompt-heading">{{ promptTitle }}</strong><button>关闭</button></form><pre>{{ promptText || '暂无提示词' }}</pre></dialog>

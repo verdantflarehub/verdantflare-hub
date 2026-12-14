@@ -159,7 +159,23 @@ watch(() => props.path, load, { immediate:true });
 .workspace h3 {font-size:15px}
 .workspace article header button,.prompt-row,dialog button {border:0;color:inherit;border-radius:6px;padding:7px 10px;background:var(--bg)}
 .workspace article header button[aria-pressed=true] {background:var(--green);color:white;outline:none}
-.stage {height:clamp(180px,calc(100dvh - 270px),68vw);background:#18211f}
+@media (min-width:901px) and (min-height:480px) {
+  .yingge:has(.workspace) {
+    display:grid;
+    height:100dvh;
+    grid-template: auto minmax(0,1fr) / minmax(0,1fr);
+  }
+  .workspace {grid-template-rows:minmax(0,1fr)}
+  .workspace article {
+    display:grid;
+    grid-template: auto minmax(0,1fr) auto auto auto / minmax(0,1fr);
+    min-height:0;
+  }
+  .workspace article>a {justify-self:start}
+  .stage {height:auto}
+  .shots img {max-height:10dvh}
+  .workspace aside {max-height:100%;overflow-y:auto;overflow-wrap:anywhere}
+}
 .shots img {aspect-ratio:16/9;object-fit:cover}
 .refs {display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .refs figure {margin:0;min-width:0}

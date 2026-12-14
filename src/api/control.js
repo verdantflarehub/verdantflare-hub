@@ -66,6 +66,8 @@ export const controlApi = {
   getSkillInstallPlan: (id, ref = {}) => request(`/market/skills/${encodeURIComponent(id)}${ref.packageVersion ? `/versions/${encodeURIComponent(ref.packageVersion)}` : ref.legacyReleaseId ? `/legacy/${encodeURIComponent(ref.legacyReleaseId)}` : ""}/install-plan`),
   skillPlanFileUrl: (path) => typeof path === "string" && path.startsWith("/api/control/market/") ? `${controlBase}${path.slice("/api/control".length)}` : "",
   skillReleaseFileUrl: (releaseId, name) => `${controlBase}/market/skill-releases/${encodeURIComponent(releaseId)}/files/${encodeURIComponent(name)}`,
+  listStyles: (offset = 0) => request(`/styles?offset=${offset}&limit=100`),
+  getStyle: (id) => request(`/styles/${encodeURIComponent(id)}`),
   listCreativeResources: ({ mediaType = "", subjectCategory = "" } = {}) => {
     const params = new URLSearchParams();
     if (mediaType && mediaType !== "all") params.set("media_type", mediaType);

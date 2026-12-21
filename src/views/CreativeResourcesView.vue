@@ -80,6 +80,11 @@ const subjectLabels = {
   handsome: "帅哥",
   animal: "动物",
   white_model: "白模视频",
+  wuxia: "武侠",
+  action: "动作",
+  scifi_fantasy: "科幻奇幻",
+  dance: "舞蹈",
+  drama: "剧情",
   skill_oss: "开源/Skill",
   director_craft: "导演/制作",
   workflow_guide: "工作流/教程",
@@ -1045,6 +1050,11 @@ onBeforeUnmount(() => {
                     <option value="handsome">帅哥</option>
                     <option value="animal">动物</option>
                     <option value="white_model">白模视频</option>
+                    <option value="wuxia">武侠</option>
+                    <option value="action">动作</option>
+                    <option value="scifi_fantasy">科幻奇幻</option>
+                    <option value="dance">舞蹈</option>
+                    <option value="drama">剧情</option>
                   </template>
                 </select>
                 <span v-if="detail.mediaType !== 'knowledge'" class="tag-chip" :class="detail.verificationStatus === 'unverified' ? 'amber' : 'green'">
@@ -1387,6 +1397,11 @@ onBeforeUnmount(() => {
               <button type="button" class="pill" :class="{ active: subjectFilter === 'handsome' }" @click="subjectFilter = 'handsome'">帅哥</button>
               <button type="button" class="pill" :class="{ active: subjectFilter === 'animal' }" @click="subjectFilter = 'animal'">动物</button>
               <button type="button" class="pill" :class="{ active: subjectFilter === 'white_model' }" @click="subjectFilter = 'white_model'">白模视频</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'wuxia' }" @click="subjectFilter = 'wuxia'">武侠</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'action' }" @click="subjectFilter = 'action'">动作</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'scifi_fantasy' }" @click="subjectFilter = 'scifi_fantasy'">科幻奇幻</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'dance' }" @click="subjectFilter = 'dance'">舞蹈</button>
+              <button type="button" class="pill" :class="{ active: subjectFilter === 'drama' }" @click="subjectFilter = 'drama'">剧情</button>
               <span class="filter-sep" />
               <button type="button" class="pill" :class="{ active: layoutFilter === 'all' }" @click="layoutFilter = 'all'">全部形态</button>
               <button type="button" class="pill" :class="{ active: layoutFilter === 'single' }" @click="layoutFilter = 'single'">单图</button>

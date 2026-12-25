@@ -22,8 +22,8 @@ npm run dev
 
 ```bash
 VITE_CONTROL_API_BASE=/api/control
-VITE_LOGIN_URL=https://login.verdantflarehub.com/sign-in
-VITE_WWW_URL=https://www.verdantflarehub.com
+VITE_LOGIN_URL=https://login.verdantflare.ai/sign-in
+VITE_WWW_URL=https://www.verdantflare.ai
 ```
 
 `VITE_CONTROL_API_BASE` 是 Hub 唯一的 Center 业务入口。Market 与 Experience 首期仍由 Control Service 的内部模块承载，前端不依赖未来是否拆分独立服务。

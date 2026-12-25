@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { controlApi } from "../api/control";
+import { apiBaseUrl } from "../config/site";
 import AppIcon from "../components/AppIcon.vue";
 import CatalogCard from "../components/CatalogCard.vue";
 import MetricCard from "../components/MetricCard.vue";
@@ -202,13 +203,13 @@ const copyText = async (value, message = "已复制到剪贴板") => {
 };
 
 const codeSamples = computed(() => selectedModel.value === "verdantflare-sd2" ? {
-  curl: `# 请先设置 VF_API_KEY；保存 REQUEST_ID，超时后查询原任务。\nREQUEST_ID=$(uuidgen)\ncurl https://api.verdantflarehub.com/v1/videos -H "Authorization: Bearer $VF_API_KEY" -H "Idempotency-Key: $REQUEST_ID" -H "Content-Type: application/json" -d '{"model":"verdantflare-sd2","messages":[{"role":"user","content":[{"type":"text","text":"城市夜景视频"}]}],"duration":8}'`,
-  javascript: `// Node.js 18+；请先设置 VF_API_KEY。请求 ID 须在提交前持久化，超时后查询原任务。\nimport { randomUUID } from "node:crypto";\nconst requestId = randomUUID();\nconst response = await fetch("https://api.verdantflarehub.com/v1/videos", { method: "POST", headers: { Authorization: "Bearer " + process.env.VF_API_KEY, "Idempotency-Key": requestId, "Content-Type": "application/json" }, body: JSON.stringify({ model: "verdantflare-sd2", messages: [{ role: "user", content: [{ type: "text", text: "城市夜景视频" }] }], duration: 8 }) });\nconsole.log(response.status, await response.json());`,
-  python: `# 请先设置 VF_API_KEY；请求 ID 须在提交前持久化，超时后查询原任务。\nimport os, uuid, requests\nrequest_id = str(uuid.uuid4())\nresponse = requests.post("https://api.verdantflarehub.com/v1/videos", headers={"Authorization": "Bearer " + os.environ["VF_API_KEY"], "Idempotency-Key": request_id}, json={"model": "verdantflare-sd2", "messages": [{"role": "user", "content": [{"type": "text", "text": "城市夜景视频"}]}], "duration": 8})\nprint(response.status_code, response.json())`,
+  curl: `# 请先设置 VF_API_KEY；保存 REQUEST_ID，超时后查询原任务。\nREQUEST_ID=$(uuidgen)\ncurl ${apiBaseUrl}/videos -H "Authorization: Bearer $VF_API_KEY" -H "Idempotency-Key: $REQUEST_ID" -H "Content-Type: application/json" -d '{"model":"verdantflare-sd2","messages":[{"role":"user","content":[{"type":"text","text":"城市夜景视频"}]}],"duration":8}'`,
+  javascript: `// Node.js 18+；请先设置 VF_API_KEY。请求 ID 须在提交前持久化，超时后查询原任务。\nimport { randomUUID } from "node:crypto";\nconst requestId = randomUUID();\nconst response = await fetch("${apiBaseUrl}/videos", { method: "POST", headers: { Authorization: "Bearer " + process.env.VF_API_KEY, "Idempotency-Key": requestId, "Content-Type": "application/json" }, body: JSON.stringify({ model: "verdantflare-sd2", messages: [{ role: "user", content: [{ type: "text", text: "城市夜景视频" }] }], duration: 8 }) });\nconsole.log(response.status, await response.json());`,
+  python: `# 请先设置 VF_API_KEY；请求 ID 须在提交前持久化，超时后查询原任务。\nimport os, uuid, requests\nrequest_id = str(uuid.uuid4())\nresponse = requests.post("${apiBaseUrl}/videos", headers={"Authorization": "Bearer " + os.environ["VF_API_KEY"], "Idempotency-Key": request_id}, json={"model": "verdantflare-sd2", "messages": [{"role": "user", "content": [{"type": "text", "text": "城市夜景视频"}]}], "duration": 8})\nprint(response.status_code, response.json())`,
 } : {
-  curl: `curl https://api.verdantflarehub.com/v1/chat/completions -H "Authorization: Bearer $VF_API_KEY" -H "Content-Type: application/json" -d '{"model":"${selectedModel.value}","messages":[{"role":"user","content":"你好"}]}'`,
-  javascript: `// Node.js 18+；请先设置 VF_API_KEY。\nconst response = await fetch("https://api.verdantflarehub.com/v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + process.env.VF_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: "${selectedModel.value}", messages: [{ role: "user", content: "你好" }] }) });\nconsole.log(response.status, await response.json());`,
-  python: `# 请先设置 VF_API_KEY。\nimport os, requests\nresponse = requests.post("https://api.verdantflarehub.com/v1/chat/completions", headers={"Authorization": "Bearer " + os.environ["VF_API_KEY"]}, json={"model": "${selectedModel.value}", "messages": [{"role": "user", "content": "你好"}]})\nprint(response.status_code, response.json())`,
+  curl: `curl ${apiBaseUrl}/chat/completions -H "Authorization: Bearer $VF_API_KEY" -H "Content-Type: application/json" -d '{"model":"${selectedModel.value}","messages":[{"role":"user","content":"你好"}]}'`,
+  javascript: `// Node.js 18+；请先设置 VF_API_KEY。\nconst response = await fetch("${apiBaseUrl}/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + process.env.VF_API_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ model: "${selectedModel.value}", messages: [{ role: "user", content: "你好" }] }) });\nconsole.log(response.status, await response.json());`,
+  python: `# 请先设置 VF_API_KEY。\nimport os, requests\nresponse = requests.post("${apiBaseUrl}/chat/completions", headers={"Authorization": "Bearer " + os.environ["VF_API_KEY"]}, json={"model": "${selectedModel.value}", "messages": [{"role": "user", "content": "你好"}]})\nprint(response.status_code, response.json())`,
 });
 </script>
 

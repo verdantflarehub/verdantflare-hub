@@ -94,6 +94,8 @@ test("unavailable, incomplete, conflicting or forged fixed plans fail closed", (
 test("every host's prompt pins topological packages, distinct guides, safe backups and recovery", () => {
   for (const host of skillHosts) {
     const prompt = buildSkillPlanPrompt(host, plan());
+    assert.ok(prompt.includes("本机将保留的技能") && prompt.includes("冲突或无法核实时停止"));
+    assert.ok(prompt.indexOf("替换任何目录前") < prompt.indexOf("只替换计划中的精确技能 ID"));
     assert.ok(prompt.indexOf("vf-child ·") < prompt.indexOf("vf-root ·"));
     assert.ok(prompt.includes(host.root) && prompt.includes(`~/.vf-skill-backups/${host.id}/`));
     assert.ok(prompt.includes("legacy-batch") && prompt.includes("1.0.0+Build"));

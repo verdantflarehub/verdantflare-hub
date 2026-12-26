@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { skillPlanFiles, skillVersionLabel } from "../src/utils/skillOps.js";
+import { createHash } from "node:crypto";
+import { checkedSkillPlan, matchesSkillVersion, skillPlanFiles, skillVersionLabel } from "../src/utils/skillOps.js";
 import { buildSkillPlanPrompt, skillHosts } from "../src/utils/skillInstallGuide.js";
 
 const digest = "a".repeat(64);
@@ -12,6 +13,54 @@ function pkg(id, version = "1.0.0+Build", legacy = "") {
   return { ref, files, fileUrls: Object.fromEntries(files.map((file) => [file.name, base + file.name])) };
 }
 const plan = () => { const dep = pkg("vf-child", "", "legacy-batch"); const root = pkg("vf-root"); return { available: true, versioningState: "active", closureSha256: digest, root: root.ref, packages: [dep, root] }; };
+
+test("Control reference order and selected version are verified before accepting an install plan", async () => {
+  const value = plan();
+  value.packages[1].files[0].requires = ["vf-child"];
+  const refs = [
+    { skillId: "vf-child", legacyReleaseId: "legacy-batch", sha256: digest },
+    { skillId: "vf-root", packageVersion: "1.0.0+Build", sha256: digest },
+  ];
+  value.closureSha256 = createHash("sha256").update(JSON.stringify(refs)).digest("hex");
+  const verify = (p, ref) => checkedSkillPlan(p, "vf-root", "skill", ref);
+  assert.equal(await verify(value, { packageVersion: "1.0.0+Build" }), value);
+  await assert.rejects(verify(value, { packageVersion: "1.0.1" }));
+  await assert.rejects(checkedSkillPlan(value, "vf-other", "skill"));
+  for (const alter of [
+    (p) => p.packages.shift(),
+    (p) => p.packages.reverse(),
+    (p) => p.packages[1].files[0].requires.push("vf-child"),
+    (p) => p.packages[0].files[0].requires = ["vf-child"],
+    (p) => p.closureSha256 = digest,
+    (p) => p.packages[0].ref.sha256 = p.packages[0].files[0].sha256 = "b".repeat(64),
+  ]) {
+    const invalid = structuredClone(value);
+    alter(invalid);
+    await assert.rejects(verify(invalid));
+  }
+  delete value.root;
+  await assert.rejects(verify(value));
+  assert.equal(await checkedSkillPlan(value, "vf-bundle", "bundle"), value);
+  value.packages.reverse();
+  await assert.rejects(checkedSkillPlan(value, "vf-bundle", "bundle"));
+});
+
+test("a current pointer cannot drift, while an explicit published version stays selectable", () => {
+  const value = { ...plan(), revision: 3 };
+  const ref = value.root;
+  const list = { versioningState: "active", pointer: { skillId: ref.skillId, revision: 3, current: ref },
+    items: [{ ref, status: "published", closureSha256: value.closureSha256 }] };
+  assert.equal(matchesSkillVersion(value, list, {}), true);
+  list.pointer.revision++;
+  assert.equal(matchesSkillVersion(value, list, {}), false);
+  list.pointer.current = null;
+  assert.equal(matchesSkillVersion(value, list, ref), true);
+  list.items[0].closureSha256 = "b".repeat(64);
+  assert.equal(matchesSkillVersion(value, list, ref), false);
+  list.items[0].closureSha256 = value.closureSha256;
+  list.items[0].status = "withdrawn";
+  assert.equal(matchesSkillVersion(value, list, ref), false);
+});
 
 test("fixed plans retain exact independent and legacy identities and all same-package guides", () => {
   const value = plan();

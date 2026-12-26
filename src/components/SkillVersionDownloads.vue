@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { controlApi } from "../api/control";
-import { skillPlanFiles, skillVersionKey, skillVersionLabel, releaseStatusLabel, formatSize } from "../utils/skillOps.js";
+import { checkedSkillPlan, matchesSkillVersion, skillPlanFiles, skillVersionKey, skillVersionLabel, releaseStatusLabel, formatSize } from "../utils/skillOps.js";
 import { buildSkillPlanPrompt, skillHosts } from "../utils/skillInstallGuide.js";
 
 const props = defineProps({ entry: { type: Object, required: true } });
@@ -29,21 +29,23 @@ const errorLabel = (cause) => ({
 async function load() {
   const current = ++generation;
   const id = props.entry.entryId;
+  const kind = props.entry.kind;
   plan.value = null; failure.value = ""; busy.value = true; copyStatus.value = ""; showPrompt.value = false;
   const ref = choice.value.startsWith("version:") ? { packageVersion: choice.value.slice(8) }
     : choice.value.startsWith("legacy:") ? { legacyReleaseId: choice.value.slice(7) } : {};
   try {
     const [listResult, planResult] = await Promise.allSettled([
-      props.entry.kind === "skill" ? controlApi.getSkillVersions(id) : Promise.resolve(null),
-      controlApi.getSkillInstallPlan(id, ref),
+      kind === "skill" ? controlApi.getSkillVersions(id) : Promise.resolve(null),
+      controlApi.getSkillInstallPlan(id, ref).then((value) => checkedSkillPlan(value, id, kind, ref)),
     ]);
     if (current !== generation || id !== props.entry.entryId) return;
     if(listResult.status==="fulfilled") versions.value=listResult.value;
     else throw listResult.reason;
     if(planResult.status!=="fulfilled") throw planResult.reason;
     const result=planResult.value;
-    if (result?.versioningState !== "active") throw new Error("version contract changed");
-    if (result.available && !skillPlanFiles(result).length) throw new Error("invalid fixed plan");
+    if (result.available && kind === "skill" && !matchesSkillVersion(result, versions.value, ref)) {
+      throw Object.assign(new Error("skill version changed"), { status: 409 });
+    }
     plan.value = result;
     if (!result.available) failure.value = result.reason === "skill_bundle_baseline_missing" ? "这个能力组合尚无固定历史基线。" : "当前没有可下载的固定版本。";
   } catch (cause) {

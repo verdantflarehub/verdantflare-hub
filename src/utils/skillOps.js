@@ -18,7 +18,6 @@ export function skillPlanFiles(plan) {
   for (const pkg of plan.packages) {
     const ref = pkg.ref;
     if (!ref?.skillId || ids.has(ref.skillId) || Boolean(ref.packageVersion) === Boolean(ref.legacyReleaseId) || !/^[a-f0-9]{64}$/.test(ref.sha256 || "") || !Array.isArray(pkg.files)) return [];
-    ids.add(ref.skillId);
     const names = new Set();
     let hasPackage = false;
     for (const file of pkg.files) {
@@ -34,14 +33,53 @@ export function skillPlanFiles(plan) {
       if (JSON.stringify(segments) !== JSON.stringify(expected)) return [];
       if (file.kind === "package") {
         if (hasPackage || file.skillId !== ref.skillId || file.sha256 !== ref.sha256) return [];
+        const requires = file.requires === undefined ? [] : file.requires;
+        if (!Array.isArray(requires) || new Set(requires).size !== requires.length || requires.some((id) => !ids.has(id))) return [];
         hasPackage = true;
       }
       files.push({ ...file, ref, fixedUrl: path, key: `${ref.skillId}:${skillVersionKey(ref)}:${file.name}` });
     }
     if (!hasPackage || !names.has("Install.md") || !names.has("USER-SKILLS.md")) return [];
+    ids.add(ref.skillId);
   }
-  if (plan.root && !plan.packages.some(({ ref }) => ref.skillId === plan.root.skillId && ref.packageVersion === plan.root.packageVersion && ref.legacyReleaseId === plan.root.legacyReleaseId && ref.sha256 === plan.root.sha256)) return [];
+  const last = plan.packages.at(-1).ref;
+  if (plan.root && (last.skillId !== plan.root.skillId || last.packageVersion !== plan.root.packageVersion || last.legacyReleaseId !== plan.root.legacyReleaseId || last.sha256 !== plan.root.sha256)) return [];
   return files;
+}
+
+// Versions and plans are separate reads. Do not present a stale pointer or a
+// withdrawn selection if publication changed between the two responses.
+export function matchesSkillVersion(plan, list, selection) {
+  const root = plan.root;
+  if (!root || list?.versioningState !== "active" || list.pointer?.skillId !== root.skillId) return false;
+  const matches = (ref) => ref?.skillId === root.skillId && skillVersionKey(ref) === skillVersionKey(root) && ref.sha256 === root.sha256;
+  if (!skillVersionKey(selection) && (list.pointer.revision !== plan.revision || !matches(list.pointer.current))) return false;
+  return list.items.some((item) => matches(item.ref) && item.status === "published"
+    && (root.legacyReleaseId || item.closureSha256 === plan.closureSha256));
+}
+
+// Control hashes the ordered Go []SkillVersionRef, omitting unused version fields.
+export async function checkedSkillPlan(plan, id, kind, selection = {}) {
+  if (plan?.versioningState !== "active" || typeof plan.available !== "boolean") throw new Error("invalid version contract");
+  if (!plan.available) return plan;
+  if (!skillPlanFiles(plan).length) throw new Error("invalid fixed plan");
+  const selected = skillVersionKey(selection);
+  if (kind === "bundle") {
+    if (plan.root || selected) throw new Error("invalid bundle selection");
+  } else if (kind !== "skill" || plan.root?.skillId !== id || (selected && skillVersionKey(plan.root) !== selected)) {
+    throw new Error("wrong skill version");
+  }
+  const refs = plan.packages.map(({ ref }) => ({
+    skillId: ref.skillId,
+    ...(ref.packageVersion ? { packageVersion: ref.packageVersion } : { legacyReleaseId: ref.legacyReleaseId }),
+    sha256: ref.sha256,
+  }));
+  const bytes = new TextEncoder().encode(JSON.stringify(refs));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("") !== plan.closureSha256) {
+    throw new Error("skill dependency digest mismatch");
+  }
+  return plan;
 }
 
 export const sourceLabel = (release) => release?.source
